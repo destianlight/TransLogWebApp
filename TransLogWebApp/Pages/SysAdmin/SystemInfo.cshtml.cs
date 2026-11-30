@@ -108,7 +108,7 @@ public class SystemInfoModel : PageModel
         // TransLog
         var asm = typeof(SystemInfoModel).Assembly;
         var version = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
-        var built = File.GetLastWriteTimeUtc(asm.Location);
+        var built = System.IO.File.GetLastWriteTimeUtc(asm.Location);
         var app = new List<Row>
         {
             new("TransLog version", version),
@@ -154,9 +154,9 @@ public class SystemInfoModel : PageModel
                 var n = ProcessorFromRegistry();
                 if (!string.IsNullOrWhiteSpace(n)) return n.Trim();
             }
-            else if (File.Exists("/proc/cpuinfo"))
+            else if (System.IO.File.Exists("/proc/cpuinfo"))
             {
-                var line = File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name"));
+                var line = System.IO.File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name"));
                 if (line != null) return line.Split(':', 2)[1].Trim();
             }
         }
@@ -267,12 +267,12 @@ SELECT @@SERVERNAME,
             RandomNumberGenerator.Fill(data);
 
             var sw = Stopwatch.StartNew();
-            File.WriteAllBytes(path, data);
+            System.IO.File.WriteAllBytes(path, data);
             sw.Stop();
             var write = 5.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.0001);
 
             sw.Restart();
-            var back = File.ReadAllBytes(path);
+            var back = System.IO.File.ReadAllBytes(path);
             sw.Stop();
             var read = 5.0 / Math.Max(sw.Elapsed.TotalSeconds, 0.0001);
 
@@ -286,7 +286,7 @@ SELECT @@SERVERNAME,
         }
         finally
         {
-            try { File.Delete(path); } catch { /* ignore */ }
+            try { System.IO.File.Delete(path); } catch { /* ignore */ }
         }
     }
 

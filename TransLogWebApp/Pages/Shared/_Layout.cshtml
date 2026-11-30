@@ -3,7 +3,7 @@
     var title = ViewData["Title"] as string ?? "TransLog";
     var area = ViewData["Area"] as string ?? "";
     var theme = ViewData["Theme"] as string ?? "auto";
-    var baseUrl = $"{Request.Scheme}://{Request.Host}";
+    var baseUrl = $"{Context.Request.Scheme}://{Context.Request.Host}";
     var areaLabel = area switch { "driver" => "Driver", "company" => "Company", "sysadmin" => "SysAdmin", _ => "" };
     var areaIcon = area switch { "driver" => "truck", "company" => "building", "sysadmin" => "shield-lock", _ => "" };
 }
