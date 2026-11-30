@@ -1,0 +1,59 @@
+@page "/sysadmin/system-info"
+@model TransLogWebApp.Pages.SysAdmin.SystemInfoModel
+@{
+    ViewData["Title"] = "System info";
+    ViewData["Area"] = "sysadmin";
+}
+
+<h1 class="h3">System info</h1>
+<p class="text-secondary">
+    What TransLog can find out about the server it runs on. Run tests measures the database, disk, processor and the
+    way to DeepSeek (no tokens used), and looks up where the server is from its public address (ipinfo.io).
+    It takes a few seconds.
+</p>
+
+<form method="post" asp-page-handler="RunTests" class="mb-4">
+    <input type="hidden" name="key" value="@Model.Key" />
+    <button type="submit" class="btn btn-primary">
+        <svg class="tl-icon"><use href="/lib/bootstrap-icons/bootstrap-icons.svg#speedometer2" /></svg> Run tests
+    </button>
+</form>
+
+@if (Model.Tests != null)
+{
+    foreach (var s in Model.Tests)
+    {
+        <h2 class="h5 mt-4">@s.Title</h2>
+        <ul class="list-group mb-3">
+            @foreach (var r in s.Rows)
+            {
+                <li class="list-group-item">
+                    <div class="small text-secondary">@r.Label</div>
+                    <div>@r.Value</div>
+                    @if (!string.IsNullOrEmpty(r.Note))
+                    {
+                        <div class="small text-secondary">@r.Note</div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@foreach (var s in Model.Info)
+{
+    <h2 class="h5 mt-4">@s.Title</h2>
+    <ul class="list-group mb-3">
+        @foreach (var r in s.Rows)
+        {
+            <li class="list-group-item">
+                <div class="small text-secondary">@r.Label</div>
+                <div class="text-break">@r.Value</div>
+                @if (!string.IsNullOrEmpty(r.Note))
+                {
+                    <div class="small text-secondary">@r.Note</div>
+                }
+            </li>
+        }
+    </ul>
+}
