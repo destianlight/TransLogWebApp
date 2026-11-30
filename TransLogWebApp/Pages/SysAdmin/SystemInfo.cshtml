@@ -5,6 +5,7 @@
     ViewData["Area"] = "sysadmin";
 }
 
+<div class="container py-4">
 <h1 class="h3">System info</h1>
 <p class="text-secondary">
     What TransLog can find out about the server it runs on. Run tests measures the database, disk, processor and the
@@ -15,7 +16,7 @@
 <form method="post" asp-page-handler="RunTests" class="mb-4">
     <input type="hidden" name="key" value="@Model.Key" />
     <button type="submit" class="btn btn-primary">
-        <svg class="tl-icon"><use href="/lib/bootstrap-icons/bootstrap-icons.svg#speedometer2" /></svg> Run tests
+        <svg class="bi"><use href="/images/icons.svg#speedometer2" /></svg> Run tests
     </button>
 </form>
 
@@ -57,3 +58,4 @@
         }
     </ul>
 }
+</div>

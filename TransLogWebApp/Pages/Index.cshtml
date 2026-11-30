@@ -1,22 +1,55 @@
 @page
 @{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Fleet document capture";
 }
-<div class="text-center py-4">
-    <img src="/images/logo.svg" alt="TransLog" class="tl-logo-lg mb-3" />
-    <h1 class="display-5 fw-bold">Trans<span style="color:var(--tl-orange)">Log</span></h1>
-    <p class="lead">Fleet document capture for South African transport companies.</p>
 
-    <div class="d-grid gap-2 col-12 col-sm-6 col-md-4 mx-auto mt-4">
-        <a class="btn btn-lg text-white" style="background:#F97316" href="/driver">
-            <svg class="tl-icon"><use href="/lib/bootstrap-icons/bootstrap-icons.svg#truck" /></svg> Driver
-        </a>
-        <a class="btn btn-lg btn-primary" href="/company">
-            <svg class="tl-icon"><use href="/lib/bootstrap-icons/bootstrap-icons.svg#building" /></svg> Company
-        </a>
-        <a class="btn btn-lg text-white" style="background:#7C3AED" href="/sysadmin">
-            <svg class="tl-icon"><use href="/lib/bootstrap-icons/bootstrap-icons.svg#shield-lock" /></svg> SysAdmin
-        </a>
+<section class="tl-hero">
+    <div class="container">
+        <div class="row align-items-center g-5">
+            <div class="col-lg-6">
+                <p class="tl-eyebrow">Fleet documents for South African transporters</p>
+                <h1 class="tl-display">Fuel slips, weighbridge tickets and odometers, <span class="tl-accent">captured from one photo</span></h1>
+                <p class="lead text-body-secondary my-4">Your drivers take a picture. AI reads the litres, weights and readings. You check, approve and get cost per km for every truck.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-tl btn-lg" href="/driver">Driver</a>
+                    <a class="btn btn-outline-secondary btn-lg" href="/company">Company</a>
+                    <a class="btn btn-outline-secondary btn-lg" href="/sysadmin">System admin</a>
+                </div>
+                <p class="small text-body-secondary mt-3 mb-0">Skeleton build: login comes next.</p>
+            </div>
+
+            <div class="col-lg-6 d-flex justify-content-center">
+                <div class="tl-scan-stage">
+                    <div class="tl-slip" role="img" aria-label="A fuel slip being scanned">
+                        <div class="tl-slip-title">MRTS</div>
+                        <div class="text-center mb-2">TRANSACTION RECEIPT</div>
+                        <div>Slip:     S0230410</div>
+                        <div>Vehicle:  TFNPUMP1</div>
+                        <div>Notes:    LLT587NW</div>
+                        <div>Date:     25 Nov 2026 02:10</div>
+                        <div>Depot:    MRTS Diesel</div>
+                        <div>Odometer: 191431</div>
+                        <hr />
+                        <div>Diesel 50ppm</div>
+                        <div>Litres:   550.00</div>
+                        <div>Price:    R 21.84/L</div>
+                        <div class="fw-semibold">TOTAL:    R 12 012.00</div>
+                        <hr />
+                        <div class="text-center">THANK YOU</div>
+                        <div class="tl-beam" aria-hidden="true"></div>
+                    </div>
+
+                    <div class="tl-chip tl-d1" style="top:40px;right:0">
+                        <span>Litres</span><strong>550.00 L</strong>
+                    </div>
+                    <div class="tl-chip tl-d2" style="top:150px;right:16px">
+                        <span>Odometer</span><strong>191 431 km</strong>
+                    </div>
+                    <div class="tl-chip tl-d3" style="top:260px;right:4px">
+                        <span>Vehicle (from Notes)</span><strong>LLT587NW</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-    <p class="text-secondary small mt-4">Skeleton build: login comes next.</p>
-</div>
+</section>

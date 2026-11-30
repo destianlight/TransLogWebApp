@@ -1,63 +1,98 @@
 @{
-    // Set on each page: Title, Area ("", "driver", "company", "sysadmin"), Theme ("auto" or "dark")
-    var title = ViewData["Title"] as string ?? "TransLog";
+    // Set on each page: Title, Area ("", "driver", "company", "sysadmin")
+    var title = ViewData["Title"] as string;
     var area = ViewData["Area"] as string ?? "";
-    var theme = ViewData["Theme"] as string ?? "auto";
-    var baseUrl = $"{Context.Request.Scheme}://{Context.Request.Host}";
-    var areaLabel = area switch { "driver" => "Driver", "company" => "Company", "sysadmin" => "SysAdmin", _ => "" };
-    var areaIcon = area switch { "driver" => "truck", "company" => "building", "sysadmin" => "shield-lock", _ => "" };
+    var isDriver = area == "driver";
+    var pageTitle = string.IsNullOrEmpty(title) ? "TransLog" : $"{title} – TransLog";
+    var siteUrl = $"{Context.Request.Scheme}://{Context.Request.Host}";
+    var description = "Fleet documents, captured from one photo. Drivers photograph fuel slips, weighbridge tickets and odometers; AI reads them; you approve and report.";
+    var areaTitle = area switch { "driver" => "Driver", "company" => "Company", "sysadmin" => "System admin", _ => "" };
+    var areaSub = area switch { "driver" => "Scan documents and notes", "company" => "Office", "sysadmin" => "TransLog staff · all companies", _ => "" };
+    var areaIcon = area switch { "driver" => "truck", "company" => "buildings", "sysadmin" => "shield-lock", _ => "" };
+    var path = Context.Request.Path;
+    string On(string prefix) => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase) ? "active" : "";
 }
 <!DOCTYPE html>
-<html lang="en-ZA" data-bs-theme="@(theme == "dark" ? "dark" : "light")">
+<html lang="en-ZA" data-bs-theme="@(isDriver ? "dark" : "light")">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@title - TransLog</title>
-    <meta name="description" content="TransLog: fleet document capture for South African transport companies." />
-    <link rel="icon" type="image/svg+xml" href="/images/favicon.svg" />
+    <meta name="color-scheme" content="@(isDriver ? "dark" : "light dark")" />
+    @if (!isDriver)
+    {
+        @* Follow the phone's light or dark setting. Runs before the CSS loads so there is no flash. *@
+        <script src="/js/site.js"></script>
+    }
+    <title>@pageTitle</title>
+    <meta name="description" content="@description" />
     <meta name="theme-color" content="#0B1F3A" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="TransLog" />
-    <meta property="og:title" content="TransLog" />
-    <meta property="og:description" content="Fleet document capture for South African transport companies." />
-    <meta property="og:image" content="@baseUrl/images/og-image.jpg" />
+    <meta property="og:locale" content="en_ZA" />
+    <meta property="og:title" content="@pageTitle" />
+    <meta property="og:description" content="@description" />
+    <meta property="og:url" content="@(siteUrl + Context.Request.Path)" />
+    <meta property="og:image" content="@(siteUrl + "/images/og-image.jpg?v=lion")" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TransLog: a truck with a roaring lion, and the TransLog logo" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="@baseUrl/images/og-image.jpg" />
 
-    @if (theme != "dark")
-    {
-        <script src="/js/site.js"></script>
-    }
-
+    <link rel="icon" href="/images/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css" />
+    <link rel="stylesheet" href="/css/site.css" asp-append-version="true" />
 </head>
-<body class="@(area == "" ? "" : "tl-area-" + area)">
-    <header class="tl-area-bar py-2">
-        <div class="container d-flex align-items-center gap-2">
-            <a href="/" class="d-flex align-items-center gap-2 text-decoration-none">
-                <img src="/images/logo.svg" alt="TransLog" class="tl-logo" />
-                <span class="fw-bold fs-5">Trans<span style="color:var(--tl-orange)">Log</span></span>
-            </a>
-            @if (areaLabel != "")
-            {
-                <span class="badge tl-area-badge ms-auto fs-6">
-                    <svg class="tl-icon"><use href="/lib/bootstrap-icons/bootstrap-icons.svg#@areaIcon" /></svg>
-                    @areaLabel
-                </span>
-            }
-        </div>
+<body>
+    <a class="visually-hidden-focusable" href="#main">Skip to content</a>
+
+    <header class="tl-header">
+        <nav class="navbar navbar-expand-lg" aria-label="Main">
+            <div class="container">
+                <a class="navbar-brand tl-brand" href="/">
+                    <svg class="tl-mark" aria-hidden="true"><use href="/images/icons.svg#tl-mark"></use></svg>
+                    <span>Trans<span class="tl-accent">Log</span></span>
+                </a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                        aria-controls="mainNav" aria-expanded="false" aria-label="Open menu">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1 tl-nav">
+                        <li class="nav-item"><a class="nav-link tl-navlink @On("/driver")" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> Driver</a></li>
+                        <li class="nav-item"><a class="nav-link tl-navlink @On("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#buildings"></use></svg> Company</a></li>
+                        <li class="nav-item"><a class="nav-link tl-navlink @On("/sysadmin")" href="/sysadmin"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#shield-lock"></use></svg> System admin</a></li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+        @if (areaTitle != "")
+        {
+            <div class="tl-areabar tl-areabar-@(area)">
+                <div class="container d-flex align-items-center gap-2 py-2">
+                    <span class="tl-areabar-icon"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#@(areaIcon)"></use></svg></span>
+                    <span class="fw-semibold text-truncate">@areaTitle</span>
+                    <span class="small opacity-75 text-truncate">@areaSub</span>
+                </div>
+            </div>
+        }
     </header>
 
-    <main class="container py-4">
+    <main id="main">
         @RenderBody()
     </main>
 
-    <footer class="container py-3 small text-secondary">
-        TransLog
+    <footer class="tl-footer border-top">
+        <div class="container d-flex flex-wrap justify-content-between gap-3 py-4 small text-body-secondary">
+            <span>&copy; @DateTime.UtcNow.Year TransLog</span>
+            <div class="d-flex flex-wrap gap-4">
+                <a href="#">Privacy (POPIA)</a>
+                <a href="#">Terms</a>
+            </div>
+        </div>
     </footer>
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
