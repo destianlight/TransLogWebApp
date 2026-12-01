@@ -30,14 +30,16 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # Self-contained: runs on the server even if .NET 10 is not installed there.
+      # Framework-dependent: the server's own .NET 10 runs the site, so only our own files are uploaded (a few MB).
+      # If the site ever shows HTTP 500.31 (no compatible .NET runtime), set --self-contained back to true.
       - name: Publish for Windows
         run: >
           dotnet publish TransLogWebApp/TransLogWebApp.csproj
           --configuration Release
           --runtime win-x64
-          --self-contained true
-          -p:PublishReadyToRun=true
+          --self-contained false
+          -p:DebugType=none
+          -p:DebugSymbols=false
           --output publish
 
       # Secrets only exist on the server, never in the repository.
@@ -70,7 +72,7 @@ jobs:
           set net:max-retries 3
           set net:timeout 30
           put app_offline.htm -o $FTP_DIR/app_offline.htm
-          mirror --reverse --parallel=4 --verbose=1 publish $FTP_DIR
+          mirror --reverse --parallel=8 --verbose=1 publish $FTP_DIR
           rm $FTP_DIR/app_offline.htm
           bye
           EOF
