@@ -3,6 +3,16 @@
 @{
     ViewData["Title"] = "Fleet document capture";
 }
+@inject IConfiguration Config
+@if (TransLogWebApp.Security.StartupState.Error is { } startupError && Config.GetValue("Errors:ShowDetails", true))
+{
+    <div class="container pt-3">
+        <div class="alert alert-danger">
+            <strong>Startup error (shown for now):</strong>
+            <pre class="mb-0 small" style="white-space: pre-wrap">@startupError</pre>
+        </div>
+    </div>
+}
 
 <section class="tl-hero">
     <div class="container">

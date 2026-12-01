@@ -1,7 +1,31 @@
 @page "/Error"
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@attribute [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken]
+@using Microsoft.AspNetCore.Diagnostics
+@inject IConfiguration Config
 @{
     ViewData["Title"] = "Error";
+    var feature = HttpContext.Features.Get<IExceptionHandlerPathFeature>();
+    var show = Config.GetValue("Errors:ShowDetails", true);
 }
-<div class="container py-4"><h1 class="h3">Something went wrong</h1>
-<p class="text-secondary">Please go back and try again.</p></div>
+<div class="container py-4">
+    <h1 class="h3">Something went wrong</h1>
+    <p class="text-secondary">Please go back and try again.</p>
+
+    @if (show)
+    {
+        <div class="alert alert-danger">
+            <div class="fw-semibold mb-2">Error details (shown for now)</div>
+            <div class="small mb-2">Request: @(feature?.Path ?? "unknown") &middot; Id: @HttpContext.TraceIdentifier</div>
+            @if (feature?.Error is { } ex)
+            {
+                <div class="small mb-2"><strong>@ex.GetType().FullName</strong>: @ex.Message</div>
+                <pre class="mb-0 small" style="white-space: pre-wrap; word-break: break-word">@ex.ToString()</pre>
+            }
+            else
+            {
+                <div class="small">No error was recorded for this request.</div>
+            }
+        </div>
+    }
+</div>

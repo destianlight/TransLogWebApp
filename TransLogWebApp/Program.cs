@@ -146,6 +146,7 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Startup database step failed.");
+    StartupState.Error = ex.ToString();
 }
 
 app.UseHttpsRedirection();
