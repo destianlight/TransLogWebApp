@@ -1,7 +1,7 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v2';
+var SHELL = 'tl-shell-v3'; // Part 6e: new name so phones drop the old saved files
 var PHOTOS = 'tl-photos';
 var SLOW_MS = 3000;
 var PRECACHE = [
@@ -20,7 +20,7 @@ self.addEventListener('install', function (event) {
     event.waitUntil(
         caches.open(SHELL).then(function (cache) {
             return Promise.all(PRECACHE.map(function (url) {
-                return fetch(url, { credentials: 'same-origin' }).then(function (res) {
+                return fetch(url, { credentials: 'same-origin', cache: 'no-cache' }).then(function (res) {
                     // A login redirect must never be kept as the home page.
                     if (res.ok && res.type === 'basic' && !res.redirected) return cache.put(url, res);
                 }).catch(function () { });
@@ -47,8 +47,11 @@ function isAppPath(p) {
 function networkFirst(req) {
     return caches.open(SHELL).then(function (cache) {
         var key = new URL(req.url).pathname;
-        var net = fetch(req).then(function (res) {
-            if (res.ok && res.type === 'basic' && !res.redirected) cache.put(key, res.clone());
+        // Part 6e: always ask the server (no-cache), so the phone's browser cache never hands back an old file.
+        var net = fetch(req.url, { credentials: 'same-origin', cache: 'no-cache' }).then(function (res) {
+            // A followed redirect (for example to the login page) cannot be handed to a page load: send a plain redirect instead.
+            if (res.redirected) return Response.redirect(res.url, 302);
+            if (res.ok && res.type === 'basic') cache.put(key, res.clone());
             return res;
         });
         var slow = new Promise(function (_, reject) { setTimeout(function () { reject(new Error('slow')); }, SLOW_MS); });
