@@ -43,6 +43,34 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9Mb2dpbi5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Users/Edit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9Vc2Vycy9FZGl0LmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Users/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9Vc2Vycy9JbmRleC5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Users/New.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9Vc2Vycy9OZXcuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Vehicles/Edit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9WZWhpY2xlcy9FZGl0LmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Vehicles/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9WZWhpY2xlcy9JbmRleC5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Vehicles/New.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9WZWhpY2xlcy9OZXcuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Company/Vehicles/_VehicleFields.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvQ29tcGFueS9WZWhpY2xlcy9fVmVoaWNsZUZpZWxkcy5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
 [/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/Driver/Index.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvRHJpdmVyL0luZGV4LmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
@@ -71,6 +99,18 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Mb2dpbkRldGFpbHMuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/AdminEdit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vQWRtaW5FZGl0LmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/AdminNew.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vQWRtaW5OZXcuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/Admins.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vQWRtaW5zLmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
 [/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/Companies.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vQ29tcGFuaWVzLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
@@ -93,6 +133,14 @@ build_metadata.AdditionalFiles.CssScope =
 
 [/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/SystemInfo.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vU3lzdGVtSW5mby5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/UserEdit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vVXNlckVkaXQuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/UserNew.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3lzQWRtaW4vVXNlck5ldy5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
 [/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/Pages/SysAdmin/_CompanyFields.cshtml]

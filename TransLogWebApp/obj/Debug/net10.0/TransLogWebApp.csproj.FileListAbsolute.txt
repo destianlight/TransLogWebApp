@@ -185,3 +185,4 @@
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/TransLogWebApp.genruntimeconfig.cache
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/ref/TransLogWebApp.dll
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/cm6dzh0px6-{0}-8gc84uorrp-8gc84uorrp.gz
+/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/kugq51wrbu-{0}-m2eq7pvhqc-m2eq7pvhqc.gz
