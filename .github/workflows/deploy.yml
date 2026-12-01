@@ -30,14 +30,14 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # Framework-dependent: the server's own .NET 10 runs the site, so only our own files are uploaded (a few MB).
-      # If the site ever shows HTTP 500.31 (no compatible .NET runtime), set --self-contained back to true.
+      # Self-contained: runs on the server even without the ASP.NET Core 10 runtime (a framework-dependent deploy gave HTTP 500.31).
+      # No ReadyToRun and no debug files: a quicker build and a smaller upload.
       - name: Publish for Windows
         run: >
           dotnet publish TransLogWebApp/TransLogWebApp.csproj
           --configuration Release
           --runtime win-x64
-          --self-contained false
+          --self-contained true
           -p:DebugType=none
           -p:DebugSymbols=false
           --output publish
