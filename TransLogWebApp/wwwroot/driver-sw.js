@@ -1,7 +1,7 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v1';
+var SHELL = 'tl-shell-v2';
 var PHOTOS = 'tl-photos';
 var SLOW_MS = 3000;
 var PRECACHE = [
@@ -10,6 +10,7 @@ var PRECACHE = [
     '/driver-app/app.js',
     '/css/site.css',
     '/lib/bootstrap/dist/css/bootstrap.min.css',
+    '/lib/bootstrap/dist/js/bootstrap.bundle.min.js',
     '/images/icons.svg',
     '/images/favicon.svg',
     '/images/icon-192.png'

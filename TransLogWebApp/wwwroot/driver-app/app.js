@@ -18,6 +18,7 @@
 
     function render(d) {
         $('hello').textContent = 'Hello, ' + d.name;
+        $('navName').textContent = d.name;
         $('company').textContent = d.company || '';
 
         var av = $('avatar');
