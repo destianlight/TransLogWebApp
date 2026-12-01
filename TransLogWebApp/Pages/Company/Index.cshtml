@@ -33,6 +33,16 @@
                     </a>
                 </div>
             }
+            @if (User.IsInRole(Roles.Owner))
+            {
+                <div class="col-md-4">
+                    <a class="tl-card tl-card-link d-block h-100" href="/company/settings">
+                        <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg>
+                        <h2 class="h6 mt-2">Company settings</h2>
+                        <p class="small text-body-secondary mb-0">Who may link drivers to vehicles.</p>
+                    </a>
+                </div>
+            }
             <div class="col-md-4">
                 <a class="tl-card tl-card-link d-block h-100" href="/company/vehicles">
                     <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg>

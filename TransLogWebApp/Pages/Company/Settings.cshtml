@@ -1,0 +1,40 @@
+@page "/company/settings"
+@model TransLogWebApp.Pages.Company.SettingsModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Company settings";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <h1 class="tl-h2 mb-4">Company settings</h1>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <form method="post" class="tl-card">
+            <h2 class="h5 mb-1">Who links drivers to vehicles</h2>
+            <p class="small text-body-secondary mb-3">The office can always link a driver to a vehicle, on the vehicle's page.</p>
+
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="radio" asp-for="DriverLinking" value="@DriverLinking.DriversAndCompany" id="linkDrivers" />
+                <label class="form-check-label" for="linkDrivers">
+                    Drivers and the company
+                    <span class="d-block small text-body-secondary">A driver can pick his own vehicle on his phone.</span>
+                </label>
+            </div>
+            <div class="form-check mb-4">
+                <input class="form-check-input" type="radio" asp-for="DriverLinking" value="@DriverLinking.CompanyOnly" id="linkCompany" />
+                <label class="form-check-label" for="linkCompany">
+                    Only the company
+                    <span class="d-block small text-body-secondary">Drivers cannot change their vehicle. Only the office links them.</span>
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-tl px-4">Save</button>
+        </form>
+    </div>
+</section>

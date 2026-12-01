@@ -46,6 +46,19 @@
             }
         </div>
 
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-3">Vehicle</h2>
+            @if (Model.CurrentVehicle is { } cv)
+            {
+                <p class="mb-2">Now driving <strong>@cv.Vehicle</strong> since @cv.Since.AddHours(2).ToString("yyyy-MM-dd HH:mm").</p>
+            }
+            else
+            {
+                <p class="text-body-secondary mb-2">No vehicle linked.</p>
+            }
+            <p class="small mb-0 text-body-secondary">Link a driver on the vehicle's page. <a href="/company/links?driverId=@Model.UserId">Link history</a></p>
+        </div>
+
         <form method="post" class="tl-card mb-4">
             <h2 class="h5 mb-3">Details</h2>
             <div class="mb-3">
@@ -81,7 +94,7 @@
             <form method="post" asp-page-handler="Delete" class="tl-card mb-4"
                   onsubmit="return confirm('Delete this driver? This cannot be undone.');">
                 <h2 class="h5 mb-2">Delete driver</h2>
-                <p class="small text-body-secondary">This driver has never logged in, so he can be removed completely. After his first login he can only be switched off.</p>
+                <p class="small text-body-secondary">This driver has never logged in and has no vehicle history, so he can be removed completely. After that he can only be switched off.</p>
                 <button type="submit" class="btn btn-outline-danger px-4">Delete driver</button>
             </form>
         }

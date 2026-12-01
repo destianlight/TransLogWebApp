@@ -46,6 +46,9 @@ public static class Policies
     /// <summary>Owner, Admin or Manager of a company: adds and changes vehicles, and manages drivers. Other office roles only look at vehicles.</summary>
     public const string FleetEdit = "FleetEdit";
 
+    /// <summary>The Owner of a company: company settings.</summary>
+    public const string CompanyOwner = "CompanyOwner";
+
     /// <summary>A driver of a company.</summary>
     public const string DriverMember = "DriverMember";
 }

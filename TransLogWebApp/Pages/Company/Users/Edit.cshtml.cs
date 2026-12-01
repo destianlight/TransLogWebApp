@@ -35,13 +35,92 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
 
     private string _currentRole = "";
 
+    /// <summary>A Manager looks after trucks: the Edit page shows a checklist of the company's vehicles for him.</summary>
+    public bool IsManager => _currentRole == Roles.Manager;
+
+    public record TruckRow(int Id, string Label, bool Checked, string? OtherManager);
+
+    public List<TruckRow> Trucks { get; private set; } = [];
+
+    /// <summary>Trucks ticked that another manager has: the page asks "Take over?" before saving.</summary>
+    public List<string> TakeOverList { get; private set; } = [];
+
+    public int[] TakeOverIds { get; private set; } = [];
+
+    private async Task<IActionResult> ShowAsync()
+    {
+        if (IsManager && Trucks.Count == 0)
+            await LoadTrucksAsync(null);
+        return Page();
+    }
+
+    /// <summary>The company's active vehicles (and any inactive one he has) with his tick boxes. <paramref name="ticked"/> null = as saved.</summary>
+    private async Task LoadTrucksAsync(HashSet<int>? ticked)
+    {
+        if (User.GetCompanyId() is not int companyId)
+            return;
+        var vehicles = await db.Vehicles.AsNoTracking()
+            .Where(v => v.CompanyId == companyId && (v.IsActive || v.ManagerId == UserId))
+            .OrderBy(v => v.RegistrationNo)
+            .Select(v => new { v.Id, v.RegistrationNo, v.FleetNo, v.Make, v.Model, v.ManagerId, v.IsActive })
+            .ToListAsync();
+        var names = await db.Users.AsNoTracking()
+            .Where(u => u.CompanyId == companyId)
+            .ToDictionaryAsync(u => u.Id, u => u.FullName);
+
+        Trucks = vehicles.Select(v => new TruckRow(
+            v.Id,
+            string.Join(" ", new[] { v.RegistrationNo, string.IsNullOrEmpty(v.FleetNo) ? null : $"({v.FleetNo})", v.IsActive ? null : "(off)" }.Where(x => x is not null)),
+            ticked is null ? v.ManagerId == UserId : ticked.Contains(v.Id),
+            v.ManagerId is int m && m != UserId && names.TryGetValue(m, out var other) ? other : null)).ToList();
+    }
+
+    /// <summary>Save the ticked trucks: he becomes their manager; trucks he had and no longer ticked go back to "No manager".</summary>
+    public async Task<IActionResult> OnPostVehiclesAsync(int userId, int[] vehicleIds, bool confirm)
+    {
+        var user = await FindAsync(userId);
+        if (user is null || !IsManager || User.GetCompanyId() is not int companyId)
+            return NotFound();
+
+        ModelState.Clear();
+        Fill(user);
+
+        var vehicles = await db.Vehicles
+            .Where(v => v.CompanyId == companyId && (v.IsActive || v.ManagerId == userId))
+            .ToListAsync();
+        var ticked = vehicleIds.ToHashSet();
+        ticked.IntersectWith(vehicles.Select(v => v.Id));
+
+        var taken = vehicles.Where(v => ticked.Contains(v.Id) && v.ManagerId is not null && v.ManagerId != userId).ToList();
+        if (taken.Count > 0 && !confirm)
+        {
+            var names = await db.Users.AsNoTracking().Where(u => u.CompanyId == companyId).ToDictionaryAsync(u => u.Id, u => u.FullName);
+            TakeOverList = taken.Select(v => $"{v.RegistrationNo} (with {names.GetValueOrDefault(v.ManagerId!.Value, "another manager")})").ToList();
+            TakeOverIds = ticked.ToArray();
+            await LoadTrucksAsync(ticked);
+            return Page();
+        }
+
+        foreach (var v in vehicles)
+        {
+            if (ticked.Contains(v.Id))
+                v.ManagerId = userId;
+            else if (v.ManagerId == userId)
+                v.ManagerId = null;
+        }
+        await db.SaveChangesAsync();
+
+        TempData["Message"] = "Trucks saved.";
+        return LocalRedirect(PathOf(userId));
+    }
+
     public async Task<IActionResult> OnGetAsync(int userId)
     {
         var user = await FindAsync(userId);
         if (user is null)
             return NotFound();
         Fill(user);
-        return Page();
+        return await ShowAsync();
     }
 
     /// <summary>Save the details, the role and the Active switch.</summary>
@@ -59,7 +138,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
             ModelState.AddModelError("Form.Cell", Logins.CellInvalid);
 
         if (!ModelState.IsValid)
-            return Page();
+            return await ShowAsync();
 
         var wasActive = user.IsActive;
         user.FullName = Form.FullName.Trim();
@@ -85,7 +164,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
             await tx.RollbackAsync();
             db.ChangeTracker.Clear();
             UserFormHelpers.AddErrors(ModelState, result, "Form");
-            return Page();
+            return await ShowAsync();
         }
         await tx.CommitAsync();
 
@@ -109,7 +188,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
         if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 6)
         {
             ModelState.AddModelError(string.Empty, "Enter a new password of at least 6 characters.");
-            return Page();
+            return await ShowAsync();
         }
 
         var token = await users.GeneratePasswordResetTokenAsync(user);
@@ -118,7 +197,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
         {
             foreach (var error in result.Errors)
                 ModelState.AddModelError(string.Empty, error.Description);
-            return Page();
+            return await ShowAsync();
         }
 
         // A reset also gives a new security stamp, so the user's old logins stop working. Clear a lock from wrong tries too.
@@ -145,7 +224,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
         if (!CanDelete)
         {
             ModelState.AddModelError(string.Empty, "This user has logged in before, so he cannot be deleted. Switch him off instead.");
-            return Page();
+            return await ShowAsync();
         }
 
         var result = await users.DeleteAsync(user);
@@ -153,7 +232,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
         {
             foreach (var error in result.Errors)
                 ModelState.AddModelError(string.Empty, error.Description);
-            return Page();
+            return await ShowAsync();
         }
 
         TempData["Message"] = $"{user.FullName} was deleted.";

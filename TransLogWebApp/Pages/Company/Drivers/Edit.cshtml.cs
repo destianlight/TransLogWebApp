@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Data;
+using TransLogWebApp.Fleet;
 using TransLogWebApp.Pages.SysAdmin;
 using TransLogWebApp.Security;
 using TransLogWebApp.Storage;
@@ -14,7 +15,7 @@ namespace TransLogWebApp.Pages.Company.Drivers;
 /// or delete (only when he never logged in). Users of other companies, office users and drivers' ids typed into the
 /// address all answer "not found".
 /// </summary>
-public class EditModel(AppDbContext db, UserManager<AppUser> users, PhotoService photos) : PageModel
+public class EditModel(AppDbContext db, UserManager<AppUser> users, PhotoService photos, LinkService links) : PageModel
 {
     [BindProperty]
     public DriverForm Form { get; set; } = new();
@@ -32,8 +33,13 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, PhotoService
 
     public bool LockedOut { get; private set; }
 
-    /// <summary>A driver who never logged in has no history, so he can be deleted.</summary>
-    public bool CanDelete => LastLoginAt is null;
+    /// <summary>The vehicle he has now.</summary>
+    public CurrentLinkInfo? CurrentVehicle { get; private set; }
+
+    private bool _hasLinks;
+
+    /// <summary>A driver who never logged in and was never linked to a vehicle has no history, so he can be deleted.</summary>
+    public bool CanDelete => LastLoginAt is null && !_hasLinks;
 
     /// <summary>The photo box: the office uses the back camera.</summary>
     public PhotoBox Photo => new(UserId, PhotoPath, DisplayName, $"/company/drivers/{UserId}?handler=Photo", $"/company/drivers/{UserId}", "environment");
@@ -79,6 +85,10 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, PhotoService
             return Page();
         }
         await tx.CommitAsync();
+
+        // A driver who is switched off has no vehicle any more.
+        if (wasActive && !IsActive && User.GetCompanyId() is int linkCompanyId)
+            await links.UnlinkDriverAsync(linkCompanyId, user.Id, User.GetUserId());
 
         TempData["Message"] = wasActive && !IsActive
             ? "Saved. The driver is switched off and is logged out within a minute."
@@ -163,7 +173,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, PhotoService
 
         if (!CanDelete)
         {
-            ModelState.AddModelError(string.Empty, "This driver has logged in before, so he cannot be deleted. Switch him off instead.");
+            ModelState.AddModelError(string.Empty, "This driver has a history (a login or a vehicle), so he cannot be deleted. Switch him off instead.");
             return Page();
         }
 
@@ -198,6 +208,8 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, PhotoService
         PhotoPath = user.PhotoPath;
         LastLoginAt = user.LastLoginAt;
         LockedOut = user.LockoutEnd > DateTimeOffset.UtcNow;
+        _hasLinks = await db.DriverVehicleLinks.AnyAsync(l => l.DriverId == user.Id);
+        CurrentVehicle = await links.CurrentAsync(user.Id);
         return user;
     }
 

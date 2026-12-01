@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
 
+    public DbSet<DriverVehicleLink> DriverVehicleLinks => Set<DriverVehicleLink>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -32,6 +34,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             v.HasOne(x => x.Manager).WithMany().HasForeignKey(x => x.ManagerId).OnDelete(DeleteBehavior.SetNull);
             // The same registration cannot be used twice in one company.
             v.HasIndex(x => new { x.CompanyId, x.RegistrationNo }).IsUnique();
+        });
+
+        b.Entity<DriverVehicleLink>(l =>
+        {
+            l.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            l.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            l.HasIndex(x => x.CompanyId);
+            // One open link per driver and one per vehicle (a link is open while UnlinkedAt is empty).
+            l.HasIndex(x => x.DriverId).IsUnique().HasFilter("[UnlinkedAt] IS NULL").HasDatabaseName("IX_DriverVehicleLinks_OpenDriver");
+            l.HasIndex(x => x.VehicleId).IsUnique().HasFilter("[UnlinkedAt] IS NULL").HasDatabaseName("IX_DriverVehicleLinks_OpenVehicle");
         });
 
         b.Entity<LoginLog>(l =>

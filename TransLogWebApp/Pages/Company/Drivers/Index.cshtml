@@ -31,7 +31,7 @@
             <div class="table-responsive">
                 <table class="table align-middle">
                     <thead>
-                        <tr><th>Driver</th><th>Last login</th><th>Status</th></tr>
+                        <tr><th>Driver</th><th>Vehicle</th><th>Last login</th><th>Status</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var d in Model.Rows)
@@ -45,6 +45,16 @@
                                             <div class="small text-body-secondary">@d.Cell</div>
                                         </div>
                                     </div>
+                                </td>
+                                <td>
+                                    @if (d.Vehicle is not null)
+                                    {
+                                        <text>@d.Vehicle</text>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">-</span>
+                                    }
                                 </td>
                                 @* South Africa has no daylight saving: always UTC+2. *@
                                 <td class="small">@(d.LastLoginAt.HasValue ? d.LastLoginAt.Value.AddHours(2).ToString("yyyy-MM-dd HH:mm") : "Never")</td>

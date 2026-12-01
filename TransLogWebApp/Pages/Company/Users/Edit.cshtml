@@ -67,6 +67,62 @@
             <button type="submit" class="btn btn-tl">Save</button>
         </form>
 
+        @if (Model.IsManager)
+        {
+            <div class="tl-card mb-4">
+                <h2 class="h5 mb-1">Trucks he looks after</h2>
+                <p class="small text-body-secondary">Tick the trucks this manager looks after. A truck has one manager.</p>
+
+                @if (Model.TakeOverList.Count > 0)
+                {
+                    <div class="alert alert-warning">
+                        <p class="mb-2">These trucks are with other managers:</p>
+                        <ul class="mb-3">
+                            @foreach (var line in Model.TakeOverList)
+                            {
+                                <li>@line</li>
+                            }
+                        </ul>
+                        <form method="post" asp-page-handler="Vehicles" class="d-flex flex-wrap gap-3">
+                            @foreach (var id in Model.TakeOverIds)
+                            {
+                                <input type="hidden" name="vehicleIds" value="@id" />
+                            }
+                            <input type="hidden" name="confirm" value="true" />
+                            <button type="submit" class="btn btn-tl px-4">Take over</button>
+                            <a class="btn btn-outline-secondary px-4" href="/company/users/@Model.UserId">Cancel</a>
+                        </form>
+                    </div>
+                }
+
+                @if (Model.Trucks.Count == 0)
+                {
+                    <p class="text-body-secondary mb-0">No vehicles yet.</p>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="Vehicles">
+                        <div class="mb-3">
+                            @foreach (var truck in Model.Trucks)
+                            {
+                                <div class="form-check py-1">
+                                    <input class="form-check-input" type="checkbox" name="vehicleIds" value="@truck.Id" id="truck@(truck.Id)" checked="@truck.Checked" />
+                                    <label class="form-check-label" for="truck@(truck.Id)">
+                                        @truck.Label
+                                        @if (truck.OtherManager is not null)
+                                        {
+                                            <span class="small text-body-secondary"> - with @truck.OtherManager</span>
+                                        }
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                        <button type="submit" class="btn btn-tl px-4">Save trucks</button>
+                    </form>
+                }
+            </div>
+        }
+
         <form method="post" asp-page-handler="ResetPassword" class="tl-card mb-4">
             <h2 class="h5 mb-3">Reset password</h2>
             <p class="small text-body-secondary">The user is logged out on every phone and computer. You get the Copy details box to send him the new password.</p>

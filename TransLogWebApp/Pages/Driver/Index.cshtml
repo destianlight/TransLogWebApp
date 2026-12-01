@@ -8,6 +8,7 @@
     ViewData["Area"] = "driver";
     var myId = User.GetUserId() ?? 0;
     var photoPath = await Db.Users.AsNoTracking().Where(u => u.Id == myId).Select(u => u.PhotoPath).FirstOrDefaultAsync();
+    var myVehicle = await Db.DriverVehicleLinks.AsNoTracking().Where(l => l.DriverId == myId && l.UnlinkedAt == null).Select(l => l.Vehicle!.RegistrationNo).FirstOrDefaultAsync();
 }
 <div class="container py-4">
     <div class="d-flex align-items-center gap-3 mb-3">
@@ -17,6 +18,10 @@
             <div class="text-secondary">@User.GetCompanyName()</div>
         </div>
     </div>
+    <a class="tl-card tl-card-link tl-bigbtn mb-3" href="/driver/vehicle">
+        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg>
+        <span>@(myVehicle ?? "No vehicle yet")<span class="d-block small fw-normal text-body-secondary">@(myVehicle is null ? "Tap to choose your vehicle" : "My vehicle, tap to change")</span></span>
+    </a>
     <p class="text-secondary">Scanning documents comes in the next parts.</p>
     <div class="d-flex flex-wrap gap-3">
         <a class="btn btn-outline-secondary px-4 py-2" href="/driver/photo">My photo</a>

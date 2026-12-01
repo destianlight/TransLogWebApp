@@ -101,6 +101,10 @@
                                 {
                                     <li class="nav-item"><a class="nav-link tl-navlink @On("/company/users")" href="/company/users"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#people"></use></svg> Users</a></li>
                                 }
+                                if (User.IsInRole(Roles.Owner))
+                                {
+                                    <li class="nav-item"><a class="nav-link tl-navlink @On("/company/settings")" href="/company/settings"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> Settings</a></li>
+                                }
                             }
                             <li class="nav-item dropdown">
                                 <a class="nav-link tl-navlink dropdown-toggle fw-semibold @On("/account")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">

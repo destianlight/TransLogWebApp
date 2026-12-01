@@ -10,7 +10,7 @@ namespace TransLogWebApp.Pages.Company.Vehicles;
 /// <summary>The vehicles of the signed-in user's own company. Every office role can look; Owner, Admin and Manager can change.</summary>
 public class IndexModel(AppDbContext db) : PageModel
 {
-    public record VehicleRow(int Id, string RegistrationNo, string? FleetNo, string Details, DateOnly? LicenceDiscExpiry, DateOnly? RoadworthyExpiry, string? ManagerName, bool IsActive);
+    public record VehicleRow(int Id, string RegistrationNo, string? FleetNo, string Details, DateOnly? LicenceDiscExpiry, DateOnly? RoadworthyExpiry, string? ManagerName, string? DriverName, bool IsActive);
 
     public List<VehicleRow> Rows { get; private set; } = [];
 
@@ -43,6 +43,11 @@ public class IndexModel(AppDbContext db) : PageModel
                 v.IsActive,
             }).ToListAsync();
 
+        var drivers = await db.DriverVehicleLinks.AsNoTracking()
+            .Where(l => l.CompanyId == companyId && l.UnlinkedAt == null)
+            .Select(l => new { l.VehicleId, l.Driver!.FullName })
+            .ToDictionaryAsync(l => l.VehicleId, l => l.FullName);
+
         Rows = vehicles.Select(v => new VehicleRow(
             v.Id,
             v.RegistrationNo,
@@ -51,6 +56,7 @@ public class IndexModel(AppDbContext db) : PageModel
             v.LicenceDiscExpiry,
             v.RoadworthyExpiry,
             v.ManagerName,
+            drivers.GetValueOrDefault(v.Id),
             v.IsActive)).ToList();
         return Page();
     }

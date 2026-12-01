@@ -30,8 +30,21 @@ public class Company
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Who may choose a vehicle for a driver. Set by the Owner on the company settings page.</summary>
+    public DriverLinking DriverLinking { get; set; } = DriverLinking.DriversAndCompany;
+
     /// <summary>UTC.</summary>
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>Who may link a driver to a vehicle. Stored as a number; never reorder.</summary>
+public enum DriverLinking
+{
+    /// <summary>The office, and the driver himself on his phone.</summary>
+    DriversAndCompany = 0,
+
+    /// <summary>Only the office.</summary>
+    CompanyOnly = 1,
 }
 
 /// <summary>A login: TransLog staff (no company), or an office user or driver of a company.</summary>
@@ -150,4 +163,48 @@ public class Vehicle
     /// <summary>"Mercedes-Benz Actros 2645 LS", or "" when nothing is set.</summary>
     public string MakeAndModel =>
         string.Join(" ", new[] { Make, Model, Variant }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}
+
+/// <summary>Who made a link. Stored as a number; never reorder.</summary>
+public enum LinkSource
+{
+    /// <summary>The driver picked the vehicle on his own phone.</summary>
+    Driver = 0,
+
+    /// <summary>The office did.</summary>
+    Company = 1,
+}
+
+/// <summary>
+/// One period during which a driver drove a vehicle. A link is open while UnlinkedAt is empty.
+/// Rows are never deleted, so the history shows who drove which vehicle when. The database allows
+/// one open link per driver and one per vehicle.
+/// </summary>
+public class DriverVehicleLink
+{
+    public int Id { get; set; }
+
+    public int CompanyId { get; set; }
+
+    /// <summary>The driver is a user with the Driver role.</summary>
+    public int DriverId { get; set; }
+
+    public AppUser? Driver { get; set; }
+
+    public int VehicleId { get; set; }
+
+    public Vehicle? Vehicle { get; set; }
+
+    /// <summary>UTC.</summary>
+    public DateTime LinkedAt { get; set; }
+
+    /// <summary>UTC. Empty while the link is open.</summary>
+    public DateTime? UnlinkedAt { get; set; }
+
+    public LinkSource LinkedBy { get; set; }
+
+    /// <summary>The user who made the link (no database link, so a deleted user leaves the history alone).</summary>
+    public int? LinkedByUserId { get; set; }
+
+    public int? UnlinkedByUserId { get; set; }
 }

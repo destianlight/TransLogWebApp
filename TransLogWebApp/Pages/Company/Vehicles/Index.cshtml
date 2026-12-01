@@ -32,7 +32,7 @@
             <div class="table-responsive">
                 <table class="table align-middle">
                     <thead>
-                        <tr><th>Vehicle</th><th>Details</th><th>Dates</th><th>Manager</th><th>Status</th></tr>
+                        <tr><th>Vehicle</th><th>Details</th><th>Dates</th><th>Driver</th><th>Manager</th><th>Status</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var v in Model.Rows)
@@ -56,6 +56,16 @@
                                 <td>
                                     @ExpiryHtml.Line("Disc", v.LicenceDiscExpiry, Model.Today)
                                     @ExpiryHtml.Line("Roadworthy", v.RoadworthyExpiry, Model.Today)
+                                </td>
+                                <td>
+                                    @if (v.DriverName is not null)
+                                    {
+                                        <text>@v.DriverName</text>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">-</span>
+                                    }
                                 </td>
                                 <td>
                                     @if (v.ManagerName is not null)
