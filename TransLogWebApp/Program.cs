@@ -176,4 +176,5 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 TransLogWebApp.Storage.PhotoFiles.Map(app);
+TransLogWebApp.Pwa.DriverAppEndpoints.Map(app);
 app.Run();

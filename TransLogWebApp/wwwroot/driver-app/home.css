@@ -1,0 +1,3 @@
+.tl-offline { background: #92400E; color: #fff; }
+.tl-offline[hidden] { display: none; }
+.tl-note { min-height: 1.5rem; }

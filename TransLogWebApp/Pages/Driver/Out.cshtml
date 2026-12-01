@@ -1,0 +1,17 @@
+@page "/driver/out"
+@model TransLogWebApp.Pages.Driver.OutModel
+@{
+    ViewData["Title"] = "Log out";
+    ViewData["Area"] = "driver";
+}
+<div class="container py-4">
+    <h1 class="h3 mb-3">Log out?</h1>
+    <p class="text-secondary">You will need your cell number and password to log in again.</p>
+    <form method="post" asp-page="/Logout" id="logoutForm" class="d-flex flex-wrap gap-3">
+        <button type="submit" class="btn btn-primary px-4 py-2">Log out</button>
+        <a class="btn btn-outline-secondary px-4 py-2" href="/driver">Cancel</a>
+    </form>
+</div>
+@section Scripts {
+    <script src="/driver-app/logout.js"></script>
+}
