@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("TransLogWebApp")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+194e4925ca0e0cd765d25cfe675151577f9deac4")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+6b260e2f0c458e1c2312661ced96b8498c16bfdb")]
 [assembly: System.Reflection.AssemblyProductAttribute("TransLogWebApp")]
 [assembly: System.Reflection.AssemblyTitleAttribute("TransLogWebApp")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
