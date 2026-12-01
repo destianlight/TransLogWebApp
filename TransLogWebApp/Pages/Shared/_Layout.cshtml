@@ -12,6 +12,9 @@
     var areaIcon = area switch { "driver" => "truck", "company" => "buildings", "sysadmin" => "shield-lock", _ => "" };
     var path = Context.Request.Path;
     string On(string prefix) => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    string OnExact(string prefix) => string.Equals((path.Value ?? "").TrimEnd('/'), prefix, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var userArea = User.GetArea();
 }
 <!DOCTYPE html>
 <html lang="en-ZA" data-bs-theme="@(isDriver ? "dark" : "light")">
@@ -63,16 +66,45 @@
                 </button>
                 <div class="collapse navbar-collapse" id="mainNav">
                     <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1 tl-nav">
-                        <li class="nav-item"><a class="nav-link tl-navlink @On("/driver")" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> Driver</a></li>
-                        <li class="nav-item"><a class="nav-link tl-navlink @On("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#buildings"></use></svg> Company</a></li>
-                        <li class="nav-item"><a class="nav-link tl-navlink @On("/sysadmin")" href="/sysadmin"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#shield-lock"></use></svg> System admin</a></li>
-                        @if (User.Identity?.IsAuthenticated == true)
+                        @if (!signedIn)
                         {
-                            <li class="nav-item ms-lg-2">
-                                <form method="post" asp-page="/Logout" class="d-flex align-items-center gap-2 py-2 py-lg-0">
-                                    <a class="small text-decoration-none text-body-secondary text-truncate" style="max-width: 12rem" href="/account/password" title="Change password">@User.GetFullName()</a>
-                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Log out</button>
-                                </form>
+                            <li class="nav-item"><a class="nav-link tl-navlink @On("/driver")" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> Driver</a></li>
+                            <li class="nav-item"><a class="nav-link tl-navlink @On("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#buildings"></use></svg> Company</a></li>
+                            <li class="nav-item"><a class="nav-link tl-navlink @On("/sysadmin")" href="/sysadmin"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#shield-lock"></use></svg> System admin</a></li>
+                        }
+                        else
+                        {
+                            if (userArea == LoginArea.SysAdmin)
+                            {
+                                <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/sysadmin") @On("/sysadmin/companies")" href="/sysadmin"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#buildings"></use></svg> Companies</a></li>
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link tl-navlink dropdown-toggle @On("/sysadmin/system-info")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> System</a>
+                                    <ul class="dropdown-menu dropdown-menu-end">
+                                        <li><a class="dropdown-item tl-navlink @On("/sysadmin/system-info")" href="/sysadmin/system-info"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cpu"></use></svg> System info</a></li>
+                                    </ul>
+                                </li>
+                            }
+                            else if (userArea == LoginArea.Driver)
+                            {
+                                <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/driver")" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
+                            }
+                            else if (userArea == LoginArea.Company)
+                            {
+                                <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
+                            }
+                            <li class="nav-item dropdown">
+                                <a class="nav-link tl-navlink dropdown-toggle fw-semibold @On("/account")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-circle"></use></svg> <span class="tl-navname">@User.GetFullName()</span>
+                                </a>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <li><a class="dropdown-item tl-navlink @On("/account")" href="/account/password"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> Change password</a></li>
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <form method="post" asp-page="/Logout">
+                                            <button type="submit" class="dropdown-item tl-navlink"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#box-arrow-right"></use></svg> Log out</button>
+                                        </form>
+                                    </li>
+                                </ul>
                             </li>
                         }
                     </ul>
@@ -106,6 +138,7 @@
     </footer>
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/share.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

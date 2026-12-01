@@ -12,9 +12,21 @@ public class Company
     [MaxLength(150)]
     public string Name { get; set; } = "";
 
-    /// <summary>One email per company (the Owner's login email).</summary>
+    [MaxLength(30)]
+    public string? RegistrationNo { get; set; }
+
+    [MaxLength(30)]
+    public string? VatNo { get; set; }
+
+    /// <summary>The company's own email (optional). The Owner logs in with his own email.</summary>
     [MaxLength(256)]
-    public string Email { get; set; } = "";
+    public string? Email { get; set; }
+
+    [MaxLength(30)]
+    public string? Phone { get; set; }
+
+    [MaxLength(300)]
+    public string? Address { get; set; }
 
     public bool IsActive { get; set; } = true;
 
