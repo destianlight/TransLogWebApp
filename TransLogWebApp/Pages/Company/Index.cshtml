@@ -1,12 +1,34 @@
 @page "/company"
 @using TransLogWebApp.Security
 @{
-    ViewData["Title"] = "Company";
+    ViewData["Title"] = User.GetCompanyName();
     ViewData["Area"] = "company";
+    var isFleetAdmin = User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin);
 }
-<div class="container py-4">
-    <h1 class="h3">@User.GetCompanyName()</h1>
-    <p class="text-secondary">Logged in as @User.GetFullName() (@User.GetRoleName()).</p>
-    <p class="text-secondary">Users, vehicles and documents come in the next parts.</p>
-    <a class="btn btn-outline-secondary" href="/account/password">Change password</a>
-</div>
+
+<section class="tl-section">
+    <div class="container">
+        <p class="tl-eyebrow mb-1">@User.GetCompanyName()</p>
+        <h1 class="tl-h2 mb-4">Welcome, @User.GetFullName()</h1>
+
+        <div class="row g-3">
+            @if (isFleetAdmin)
+            {
+                <div class="col-md-4">
+                    <a class="tl-card tl-card-link d-block h-100" href="/company/users">
+                        <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#people"></use></svg>
+                        <h2 class="h6 mt-2">Users</h2>
+                        <p class="small text-body-secondary mb-0">Add your team, set their roles, switch them on or off.</p>
+                    </a>
+                </div>
+            }
+            <div class="col-md-4">
+                <a class="tl-card tl-card-link d-block h-100" href="/account/password">
+                    <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg>
+                    <h2 class="h6 mt-2">Change password</h2>
+                    <p class="small text-body-secondary mb-0">Set your own password whenever you like.</p>
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
