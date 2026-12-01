@@ -1,0 +1,94 @@
+@page "/company/drivers/{userId:int}"
+@model TransLogWebApp.Pages.Company.Drivers.EditModel
+@{
+    ViewData["Title"] = Model.DisplayName;
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <p class="mb-2"><a href="/company/drivers">&larr; Drivers</a></p>
+        <h1 class="tl-h2 mb-1">@Model.DisplayName</h1>
+        <p class="text-body-secondary mb-4">
+            @if (Model.LastLoginAt.HasValue)
+            {
+                <span>Last login @Model.LastLoginAt.Value.AddHours(2).ToString("yyyy-MM-dd HH:mm")</span>
+            }
+            else
+            {
+                <span>Never logged in</span>
+            }
+            @if (Model.LockedOut)
+            {
+                <span class="badge text-bg-warning ms-2">Locked (too many wrong passwords)</span>
+            }
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+
+        <partial name="_LoginDetails" />
+
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-3">Photo</h2>
+            @Html.AntiForgeryToken()
+            <partial name="_PhotoForm" model="Model.Photo" />
+            @if (Model.PhotoPath is not null)
+            {
+                <form method="post" asp-page-handler="RemovePhoto" class="text-center mt-4"
+                      onsubmit="return confirm('Remove this photo? You or the driver can add a new one.');">
+                    <button type="submit" class="btn btn-outline-danger px-4 py-2">Remove photo</button>
+                </form>
+            }
+        </div>
+
+        <form method="post" class="tl-card mb-4">
+            <h2 class="h5 mb-3">Details</h2>
+            <div class="mb-3">
+                <label asp-for="Form.FullName" class="form-label">Full name</label>
+                <input asp-for="Form.FullName" class="form-control" autocomplete="off" />
+                <span asp-validation-for="Form.FullName" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Cell" class="form-label">Cell number (the driver logs in with it)</label>
+                <input asp-for="Form.Cell" class="form-control" type="tel" inputmode="tel" autocomplete="off" />
+                <span asp-validation-for="Form.Cell" class="text-danger small"></span>
+            </div>
+            <div class="form-check form-switch mb-4">
+                <input asp-for="IsActive" class="form-check-input" role="switch" />
+                <label asp-for="IsActive" class="form-check-label">Active (switch off when the driver leaves; he is logged out within a minute and his history stays)</label>
+            </div>
+            <button type="submit" class="btn btn-tl px-4">Save</button>
+        </form>
+
+        <form method="post" asp-page-handler="ResetPassword" class="tl-card mb-4">
+            <h2 class="h5 mb-3">Reset password</h2>
+            <p class="small text-body-secondary">The driver is logged out on every phone. You get the Copy details box to send him the new password.</p>
+            <label for="newPassword" class="form-label">New password (at least 6 characters)</label>
+            <div class="input-group mb-3">
+                <input id="newPassword" name="newPassword" class="form-control" type="text" autocomplete="off" autocapitalize="none" />
+                <button type="button" class="btn btn-outline-secondary px-3" data-generate-password="newPassword">Generate</button>
+            </div>
+            <button type="submit" class="btn btn-tl px-4">Reset password</button>
+        </form>
+
+        @if (Model.CanDelete)
+        {
+            <form method="post" asp-page-handler="Delete" class="tl-card mb-4"
+                  onsubmit="return confirm('Delete this driver? This cannot be undone.');">
+                <h2 class="h5 mb-2">Delete driver</h2>
+                <p class="small text-body-secondary">This driver has never logged in, so he can be removed completely. After his first login he can only be switched off.</p>
+                <button type="submit" class="btn btn-outline-danger px-4">Delete driver</button>
+            </form>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="/js/password-gen.js" asp-append-version="true"></script>
+    <script src="/js/photo-form.js" asp-append-version="true"></script>
+}

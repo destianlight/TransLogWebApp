@@ -267,3 +267,22 @@ a.tl-card-link:hover, a.tl-card-link:focus-visible { border-color: var(--tl-oran
 .tl-areabar-sysadmin { background: #0B1F3A; color: #fff; }
 .tl-areabar-company { background: #1D4ED8; color: #fff; }
 .tl-areabar-driver { background: #166534; color: #fff; }
+
+/* ---- Profile photo: round picture, or initials when there is none ---- */
+.tl-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-secondary-color);
+    font-weight: 700;
+    vertical-align: middle;
+}
+.tl-avatar-sm { width: 36px; height: 36px; font-size: .8rem; }
+.tl-avatar-lg { width: 72px; height: 72px; font-size: 1.4rem; }
+.tl-avatar-xl { width: 200px; height: 200px; font-size: 3.5rem; }
+canvas.tl-avatar { padding: 0; }

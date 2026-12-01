@@ -53,6 +53,10 @@ public class AppUser : IdentityUser<int>
 
     /// <summary>UTC. Last successful login.</summary>
     public DateTime? LastLoginAt { get; set; }
+
+    /// <summary>Profile photo (drivers for now): path of a small JPEG under the files folder, for example "photos/12/34/abc.jpg". Null = no photo.</summary>
+    [MaxLength(200)]
+    public string? PhotoPath { get; set; }
 }
 
 public class AppRole : IdentityRole<int>

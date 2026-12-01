@@ -43,7 +43,7 @@ public static class Policies
     /// <summary>An Owner or Admin of a company: manages the company's users.</summary>
     public const string CompanyAdmin = "CompanyAdmin";
 
-    /// <summary>Owner, Admin or Manager of a company: adds and changes vehicles. Other office roles only look.</summary>
+    /// <summary>Owner, Admin or Manager of a company: adds and changes vehicles, and manages drivers. Other office roles only look at vehicles.</summary>
     public const string FleetEdit = "FleetEdit";
 
     /// <summary>A driver of a company.</summary>

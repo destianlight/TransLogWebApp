@@ -1,0 +1,46 @@
+@page "/company/drivers/new"
+@model TransLogWebApp.Pages.Company.Drivers.NewModel
+@{
+    ViewData["Title"] = "Add driver";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <p class="mb-2"><a href="/company/drivers">&larr; Drivers</a></p>
+        <h1 class="tl-h2 mb-4">Add driver</h1>
+
+        <form method="post" class="tl-card">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+
+            <div class="mb-3">
+                <label asp-for="Form.FullName" class="form-label">Full name</label>
+                <input asp-for="Form.FullName" class="form-control" autocomplete="off" />
+                <span asp-validation-for="Form.FullName" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Cell" class="form-label">Cell number (the driver logs in with it)</label>
+                <input asp-for="Form.Cell" class="form-control" type="tel" inputmode="tel" autocomplete="off" />
+                <div class="form-text">For example 082 123 4567. One cell number can belong to one TransLog user only.</div>
+                <span asp-validation-for="Form.Cell" class="text-danger small"></span>
+            </div>
+            <div class="mb-4">
+                <label asp-for="Form.Password" class="form-label">Password (at least 6 characters)</label>
+                <div class="input-group">
+                    <input asp-for="Form.Password" class="form-control" type="text" autocomplete="off" autocapitalize="none" />
+                    <button type="button" class="btn btn-outline-secondary px-3" data-generate-password="Form_Password">Generate</button>
+                </div>
+                <span asp-validation-for="Form.Password" class="text-danger small"></span>
+            </div>
+
+            <div class="d-flex gap-3">
+                <button type="submit" class="btn btn-tl px-4">Add driver</button>
+                <a class="btn btn-outline-secondary px-4" href="/company/drivers">Cancel</a>
+            </div>
+        </form>
+    </div>
+</section>
+
+@section Scripts {
+    <script src="/js/password-gen.js" asp-append-version="true"></script>
+}

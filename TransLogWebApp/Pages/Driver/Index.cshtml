@@ -1,12 +1,25 @@
 @page "/driver"
+@using Microsoft.EntityFrameworkCore
 @using TransLogWebApp.Security
+@using TransLogWebApp.Storage
+@inject TransLogWebApp.Data.AppDbContext Db
 @{
     ViewData["Title"] = "Driver";
     ViewData["Area"] = "driver";
+    var myId = User.GetUserId() ?? 0;
+    var photoPath = await Db.Users.AsNoTracking().Where(u => u.Id == myId).Select(u => u.PhotoPath).FirstOrDefaultAsync();
 }
 <div class="container py-4">
-    <h1 class="h3">Hello, @User.GetFullName()</h1>
-    <p class="text-secondary">@User.GetCompanyName()</p>
+    <div class="d-flex align-items-center gap-3 mb-3">
+        <a href="/driver/photo" aria-label="Change my photo">@Avatars.Html(myId, photoPath, User.GetFullName(), "tl-avatar-lg")</a>
+        <div>
+            <h1 class="h3 mb-0">Hello, @User.GetFullName()</h1>
+            <div class="text-secondary">@User.GetCompanyName()</div>
+        </div>
+    </div>
     <p class="text-secondary">Scanning documents comes in the next parts.</p>
-    <a class="btn btn-outline-secondary" href="/account/password">Change password</a>
+    <div class="d-flex flex-wrap gap-3">
+        <a class="btn btn-outline-secondary px-4 py-2" href="/driver/photo">My photo</a>
+        <a class="btn btn-outline-secondary px-4 py-2" href="/account/password">Change password</a>
+    </div>
 </div>

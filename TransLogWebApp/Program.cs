@@ -127,6 +127,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/SysAdmin", Policies.SysAdmin);
     o.Conventions.AuthorizeFolder("/Company", Policies.CompanyMember);
     o.Conventions.AuthorizeFolder("/Company/Users", Policies.CompanyAdmin);
+    o.Conventions.AuthorizeFolder("/Company/Drivers", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Vehicles/New", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Vehicles/Edit", Policies.FleetEdit);
     o.Conventions.AuthorizeFolder("/Driver", Policies.DriverMember);
@@ -134,6 +135,8 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AllowAnonymousToPage("/Company/Login");
     o.Conventions.AllowAnonymousToPage("/Driver/Login");
 });
+
+builder.Services.AddScoped<TransLogWebApp.Storage.PhotoService>();
 
 var app = builder.Build();
 
@@ -168,4 +171,5 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+TransLogWebApp.Storage.PhotoFiles.Map(app);
 app.Run();

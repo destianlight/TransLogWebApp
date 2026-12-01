@@ -1,0 +1,18 @@
+@page "/driver/photo"
+@model TransLogWebApp.Pages.Driver.PhotoModel
+@{
+    ViewData["Title"] = "My photo";
+    ViewData["Area"] = "driver";
+}
+
+<div class="container py-4" style="max-width: 560px">
+    <p class="mb-2"><a href="/driver">&larr; Home</a></p>
+    <h1 class="h3 mb-4">My photo</h1>
+
+    @Html.AntiForgeryToken()
+    <partial name="_PhotoForm" model="Model.Box" />
+</div>
+
+@section Scripts {
+    <script src="/js/photo-form.js" asp-append-version="true"></script>
+}

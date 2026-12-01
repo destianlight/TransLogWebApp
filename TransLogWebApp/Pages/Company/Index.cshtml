@@ -4,6 +4,7 @@
     ViewData["Title"] = User.GetCompanyName();
     ViewData["Area"] = "company";
     var isFleetAdmin = User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin);
+    var canManageDrivers = isFleetAdmin || User.IsInRole(Roles.Manager);
 }
 
 <section class="tl-section">
@@ -22,18 +23,21 @@
                     </a>
                 </div>
             }
+            @if (canManageDrivers)
+            {
+                <div class="col-md-4">
+                    <a class="tl-card tl-card-link d-block h-100" href="/company/drivers">
+                        <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#person-vcard"></use></svg>
+                        <h2 class="h6 mt-2">Drivers</h2>
+                        <p class="small text-body-secondary mb-0">Your drivers, their phone logins and photos.</p>
+                    </a>
+                </div>
+            }
             <div class="col-md-4">
                 <a class="tl-card tl-card-link d-block h-100" href="/company/vehicles">
                     <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg>
                     <h2 class="h6 mt-2">Vehicles</h2>
                     <p class="small text-body-secondary mb-0">Registrations, fleet numbers, disc and roadworthy dates, and who manages each truck.</p>
-                </a>
-            </div>
-            <div class="col-md-4">
-                <a class="tl-card tl-card-link d-block h-100" href="/account/password">
-                    <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg>
-                    <h2 class="h6 mt-2">Change password</h2>
-                    <p class="small text-body-secondary mb-0">Set your own password whenever you like.</p>
                 </a>
             </div>
         </div>
