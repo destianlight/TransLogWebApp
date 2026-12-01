@@ -163,7 +163,6 @@
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/scopedcss/bundle/TransLogWebApp.styles.css
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/fg2dmiqfn5-{0}-1znxscz8vm-1znxscz8vm.gz
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/bad8b8b2ni-{0}-8v4918lkwa-8v4918lkwa.gz
-/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/rrnc2naug3-{0}-na6nscosfj-na6nscosfj.gz
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/mhdgwlreux-{0}-hbib3ohrzi-hbib3ohrzi.gz
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/7hggro8av9-{0}-zjb1d4g7bj-zjb1d4g7bj.gz
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/irmueofje4-{0}-vgeoolbbrv-vgeoolbbrv.gz
@@ -186,3 +185,5 @@
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/ref/TransLogWebApp.dll
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/cm6dzh0px6-{0}-8gc84uorrp-8gc84uorrp.gz
 /home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/kugq51wrbu-{0}-m2eq7pvhqc-m2eq7pvhqc.gz
+/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/rrnc2naug3-{0}-p4i4r2jxh5-p4i4r2jxh5.gz
+/home/runner/work/TransLogWebApp/TransLogWebApp/TransLogWebApp/obj/Debug/net10.0/compressed/1h5450j7qy-{0}-phlivuceop-phlivuceop.gz
