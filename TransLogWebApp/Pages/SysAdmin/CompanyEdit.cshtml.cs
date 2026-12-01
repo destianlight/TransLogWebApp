@@ -9,7 +9,7 @@ namespace TransLogWebApp.Pages.SysAdmin;
 
 public class CompanyEditModel(AppDbContext db) : PageModel
 {
-    public record UserRow(int Id, string FullName, string? Email, string? Cell, string Role, bool IsActive, bool LockedOut);
+    public record UserRow(int Id, string FullName, string? Email, string? Cell, string Role, bool IsActive, bool LockedOut, DateTime? LastLoginAt);
 
     [BindProperty]
     public CompanyForm Form { get; set; } = new();
@@ -84,8 +84,9 @@ public class CompanyEditModel(AppDbContext db) : PageModel
                               u.PhoneNumber,
                               u.IsActive,
                               u.LockoutEnd,
+                              u.LastLoginAt,
                               Role = (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id where ur.UserId == u.Id select r.Name).FirstOrDefault(),
                           }).ToListAsync();
-        Users = rows.Select(r => new UserRow(r.Id, r.FullName, r.Email, r.PhoneNumber, r.Role ?? "", r.IsActive, r.LockoutEnd > now)).ToList();
+        Users = rows.Select(r => new UserRow(r.Id, r.FullName, r.Email, r.PhoneNumber, r.Role ?? "", r.IsActive, r.LockoutEnd > now, r.LastLoginAt)).ToList();
     }
 }

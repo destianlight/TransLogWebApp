@@ -1,5 +1,6 @@
 @page "/sysadmin/companies/{id:int}"
 @model TransLogWebApp.Pages.SysAdmin.CompanyEditModel
+@using TransLogWebApp.Security
 @{
     ViewData["Title"] = Model.Name;
     ViewData["Area"] = "sysadmin";
@@ -27,7 +28,10 @@
             <button type="submit" class="btn btn-tl">Save</button>
         </form>
 
-        <h2 class="h4 mb-3">Users</h2>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h2 class="h4 mb-0">Users</h2>
+            <a class="btn btn-tl" href="/sysadmin/companies/@Model.Id/users/new">Add user</a>
+        </div>
         @if (Model.Users.Count == 0)
         {
             <p class="text-body-secondary">No users.</p>
@@ -37,15 +41,27 @@
             <div class="table-responsive">
                 <table class="table align-middle">
                     <thead>
-                        <tr><th>Name</th><th>Email and cell</th><th>Role</th><th>Status</th></tr>
+                        <tr><th>Name</th><th>Email and cell</th><th>Role</th><th>Last login</th><th>Status</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var u in Model.Users)
                         {
                             <tr>
-                                <td>@u.FullName</td>
+                                <td>
+                                    @if (Roles.Company.Contains(u.Role))
+                                    {
+                                        <a href="/sysadmin/companies/@Model.Id/users/@u.Id">@u.FullName</a>
+                                    }
+                                    else
+                                    {
+                                        @* Drivers are managed later, together with vehicles. *@
+                                        <text>@u.FullName</text>
+                                    }
+                                </td>
                                 <td>@u.Email<div class="small text-body-secondary">@u.Cell</div></td>
                                 <td>@u.Role</td>
+                                @* South Africa has no daylight saving: always UTC+2. *@
+                                <td class="small">@(u.LastLoginAt.HasValue ? u.LastLoginAt.Value.AddHours(2).ToString("yyyy-MM-dd HH:mm") : "Never")</td>
                                 <td>
                                     @if (!u.IsActive)
                                     {
