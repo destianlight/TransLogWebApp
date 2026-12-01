@@ -92,6 +92,7 @@
                             else if (userArea == LoginArea.Company)
                             {
                                 <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
+                                <li class="nav-item"><a class="nav-link tl-navlink @On("/company/vehicles")" href="/company/vehicles"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> Vehicles</a></li>
                                 if (User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin))
                                 {
                                     <li class="nav-item"><a class="nav-link tl-navlink @On("/company/users")" href="/company/users"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#people"></use></svg> Users</a></li>

@@ -10,6 +10,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<LoginLog> LoginLogs => Set<LoginLog>();
 
+    public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -21,6 +23,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             u.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
             // A cell number belongs to one login across the whole platform.
             u.HasIndex(x => x.PhoneNumber).IsUnique().HasFilter("[PhoneNumber] IS NOT NULL");
+        });
+
+        b.Entity<Vehicle>(v =>
+        {
+            v.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            // Deleting a user (only possible if he never logged in) leaves his trucks without a manager.
+            v.HasOne(x => x.Manager).WithMany().HasForeignKey(x => x.ManagerId).OnDelete(DeleteBehavior.SetNull);
+            // The same registration cannot be used twice in one company.
+            v.HasIndex(x => new { x.CompanyId, x.RegistrationNo }).IsUnique();
         });
 
         b.Entity<LoginLog>(l =>

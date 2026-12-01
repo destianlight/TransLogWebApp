@@ -100,3 +100,50 @@ public class LoginLog
     [MaxLength(400)]
     public string? UserAgent { get; set; }
 }
+
+/// <summary>A vehicle of a company. Never deleted, only switched off.</summary>
+public class Vehicle
+{
+    public int Id { get; set; }
+
+    public int CompanyId { get; set; }
+
+    public Company? Company { get; set; }
+
+    /// <summary>Upper case letters and digits only ("LLT587NW"). Unique within the company.</summary>
+    [MaxLength(20)]
+    public string RegistrationNo { get; set; } = "";
+
+    /// <summary>The company's own number for the vehicle, for example "T12".</summary>
+    [MaxLength(30)]
+    public string? FleetNo { get; set; }
+
+    [MaxLength(50)]
+    public string? Make { get; set; }
+
+    /// <summary>The model family, for example "Actros".</summary>
+    [MaxLength(50)]
+    public string? Model { get; set; }
+
+    /// <summary>The exact version, for example "2645 LS".</summary>
+    [MaxLength(50)]
+    public string? Variant { get; set; }
+
+    public DateOnly? LicenceDiscExpiry { get; set; }
+
+    public DateOnly? RoadworthyExpiry { get; set; }
+
+    /// <summary>The office user (role Manager) who looks after this truck. At most one; null = no manager.</summary>
+    public int? ManagerId { get; set; }
+
+    public AppUser? Manager { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>UTC.</summary>
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>"Mercedes-Benz Actros 2645 LS", or "" when nothing is set.</summary>
+    public string MakeAndModel =>
+        string.Join(" ", new[] { Make, Model, Variant }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}

@@ -1,0 +1,51 @@
+@model VehicleForm
+@{
+    var managers = ViewData["Managers"] as List<ManagerOption> ?? [];
+    var managerItems = managers.Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToList();
+}
+<div class="row g-3">
+    <div class="col-sm-6">
+        <label asp-for="RegistrationNo" class="form-label">Registration number</label>
+        <input asp-for="RegistrationNo" class="form-control text-uppercase" autocomplete="off" autocapitalize="characters" />
+        <div class="form-text">Spaces and dashes are ignored: LLT 587 NW and LLT587NW are the same.</div>
+        <span asp-validation-for="RegistrationNo" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-6">
+        <label asp-for="FleetNo" class="form-label">Fleet number (optional)</label>
+        <input asp-for="FleetNo" class="form-control" autocomplete="off" />
+        <span asp-validation-for="FleetNo" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-4">
+        <label asp-for="Make" class="form-label">Make</label>
+        <input asp-for="Make" class="form-control" autocomplete="off" placeholder="Mercedes-Benz" />
+        <span asp-validation-for="Make" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-4">
+        <label asp-for="Model" class="form-label">Model</label>
+        <input asp-for="Model" class="form-control" autocomplete="off" placeholder="Actros" />
+        <span asp-validation-for="Model" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-4">
+        <label asp-for="Variant" class="form-label">Variant (optional)</label>
+        <input asp-for="Variant" class="form-control" autocomplete="off" placeholder="2645 LS" />
+        <span asp-validation-for="Variant" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-6">
+        <label asp-for="LicenceDiscExpiry" class="form-label">Licence disc expires</label>
+        <input asp-for="LicenceDiscExpiry" class="form-control" type="date" asp-format="{0:yyyy-MM-dd}" />
+        <span asp-validation-for="LicenceDiscExpiry" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-6">
+        <label asp-for="RoadworthyExpiry" class="form-label">Roadworthy expires</label>
+        <input asp-for="RoadworthyExpiry" class="form-control" type="date" asp-format="{0:yyyy-MM-dd}" />
+        <span asp-validation-for="RoadworthyExpiry" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+        <label asp-for="ManagerId" class="form-label">Manager</label>
+        <select asp-for="ManagerId" asp-items="managerItems" class="form-select">
+            <option value="">No manager</option>
+        </select>
+        <div class="form-text">The people with the Manager role in your company. One manager per truck.</div>
+        <span asp-validation-for="ManagerId" class="text-danger small"></span>
+    </div>
+</div>

@@ -73,6 +73,9 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users) : PageModel
             result = await users.RemoveFromRoleAsync(user, _currentRole);
             if (result.Succeeded)
                 result = await users.AddToRoleAsync(user, Form.Role);
+            // A manager who becomes something else no longer looks after trucks: they go back to "No manager".
+            if (result.Succeeded && _currentRole == Roles.Manager)
+                await db.Vehicles.Where(v => v.ManagerId == user.Id).ExecuteUpdateAsync(s => s.SetProperty(v => v.ManagerId, (int?)null));
         }
         // Switching a user off gives him a new security stamp: his login cookie stops working at its next check (within a minute).
         if (result.Succeeded && wasActive != IsActive)

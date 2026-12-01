@@ -1,0 +1,27 @@
+@page "/company/vehicles/{vehicleId:int}"
+@model TransLogWebApp.Pages.Company.Vehicles.EditModel
+@{
+    ViewData["Title"] = Model.Plate;
+    ViewData["Area"] = "company";
+    ViewData["Managers"] = Model.Managers;   // read by _VehicleFields
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <p class="mb-2"><a href="/company/vehicles">&larr; Vehicles</a></p>
+        <h1 class="tl-h2 mb-4">@Model.Plate</h1>
+
+        <form method="post" class="tl-card">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+            <partial name="_VehicleFields" for="Form" />
+            <div class="form-check form-switch mt-4">
+                <input asp-for="IsActive" class="form-check-input" role="switch" />
+                <label asp-for="IsActive" class="form-check-label">Active (switch off for a vehicle you no longer use; it stays in the list and its history is kept)</label>
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-tl">Save</button>
+                <a class="btn btn-outline-secondary" href="/company/vehicles">Cancel</a>
+            </div>
+        </form>
+    </div>
+</section>

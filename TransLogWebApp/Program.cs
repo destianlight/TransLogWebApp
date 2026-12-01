@@ -119,6 +119,7 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.SysAdmin, p => p.RequireRole(Roles.SysAdmin))
     .AddPolicy(Policies.CompanyMember, p => p.RequireRole(Roles.Company).RequireClaim(AppClaims.CompanyId))
     .AddPolicy(Policies.CompanyAdmin, p => p.RequireRole(Roles.Owner, Roles.Admin).RequireClaim(AppClaims.CompanyId))
+    .AddPolicy(Policies.FleetEdit, p => p.RequireRole(Roles.Owner, Roles.Admin, Roles.Manager).RequireClaim(AppClaims.CompanyId))
     .AddPolicy(Policies.DriverMember, p => p.RequireRole(Roles.Driver).RequireClaim(AppClaims.CompanyId));
 
 builder.Services.AddRazorPages(o =>
@@ -126,6 +127,8 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/SysAdmin", Policies.SysAdmin);
     o.Conventions.AuthorizeFolder("/Company", Policies.CompanyMember);
     o.Conventions.AuthorizeFolder("/Company/Users", Policies.CompanyAdmin);
+    o.Conventions.AuthorizePage("/Company/Vehicles/New", Policies.FleetEdit);
+    o.Conventions.AuthorizePage("/Company/Vehicles/Edit", Policies.FleetEdit);
     o.Conventions.AuthorizeFolder("/Driver", Policies.DriverMember);
     o.Conventions.AllowAnonymousToPage("/SysAdmin/Login");
     o.Conventions.AllowAnonymousToPage("/Company/Login");
