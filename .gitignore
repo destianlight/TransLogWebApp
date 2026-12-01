@@ -1,0 +1,40 @@
+# Build output (the cause of the committed bin/obj folders)
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.dll
+*.exe
+*.pdb
+
+# Visual Studio and IDE files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userprefs
+
+# NuGet
+packages/
+*.nupkg
+project.lock.json
+project.assets.json
+
+# Publish output and test results
+publish/
+TestResults/
+
+# Local runtime data (photos and files are stored on the server, not in git)
+App_Data/
+*.log
+
+# Local secrets and settings overrides (keep the real values out of git)
+appsettings.Development.json
+appsettings.*.local.json
+secrets.json
+*.env
+
+# OS junk
+Thumbs.db
+.DS_Store
