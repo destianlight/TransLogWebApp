@@ -1,3 +1,14 @@
 .tl-offline { background: #92400E; color: #fff; }
 .tl-offline[hidden] { display: none; }
 .tl-note { min-height: 1.5rem; }
+
+/* The site's phone-width rules make dropdowns see-through (for the folded menu); here the menu floats, so give it a body. */
+.tl-nav .dropdown-menu {
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    padding: .5rem 0;
+    box-shadow: var(--tl-shadow);
+    min-width: 14rem;
+}
+.tl-nav .dropdown-item { padding: .6rem 1rem; }
