@@ -1,0 +1,59 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using TransLogWebApp.Security;
+
+namespace TransLogWebApp.Data;
+
+/// <summary>
+/// Runs at startup: applies database migrations, makes sure the roles exist, and creates the first system admin from the
+/// server settings SysAdmin:Email and SysAdmin:Password when there is none yet. After that the settings are ignored.
+/// </summary>
+public static class DbInitializer
+{
+    public static async Task RunAsync(IServiceProvider services, IConfiguration config, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(config.GetConnectionString("Default")))
+        {
+            logger.LogWarning("ConnectionStrings:Default is not set: starting without a database.");
+            return;
+        }
+
+        using var scope = services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        var db = sp.GetRequiredService<AppDbContext>();
+        if ((await db.Database.GetPendingMigrationsAsync()).Any())
+            await db.Database.MigrateAsync();
+
+        var roles = sp.GetRequiredService<RoleManager<AppRole>>();
+        foreach (var name in Roles.All)
+        {
+            if (!await roles.RoleExistsAsync(name))
+                await roles.CreateAsync(new AppRole(name));
+        }
+
+        var users = sp.GetRequiredService<UserManager<AppUser>>();
+        if ((await users.GetUsersInRoleAsync(Roles.SysAdmin)).Count > 0)
+            return;
+
+        var email = config["SysAdmin:Email"]?.Trim();
+        var password = config["SysAdmin:Password"];
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+        {
+            logger.LogWarning("There is no system admin yet and SysAdmin:Email / SysAdmin:Password are not set.");
+            return;
+        }
+
+        var admin = new AppUser { FullName = "System admin", IsActive = true, CreatedAt = DateTime.UtcNow };
+        Logins.Apply(admin, email, null);
+        var created = await users.CreateAsync(admin, password);
+        if (!created.Succeeded)
+        {
+            logger.LogError("Could not create the first system admin: {Errors}",
+                string.Join("; ", created.Errors.Select(e => e.Description)));
+            return;
+        }
+        await users.AddToRoleAsync(admin, Roles.SysAdmin);
+        logger.LogInformation("First system admin created ({Email}).", email);
+    }
+}

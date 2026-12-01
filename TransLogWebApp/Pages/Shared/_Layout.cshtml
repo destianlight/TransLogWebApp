@@ -1,3 +1,4 @@
+@using TransLogWebApp.Security
 @{
     // Set on each page: Title, Area ("", "driver", "company", "sysadmin")
     var title = ViewData["Title"] as string;
@@ -65,6 +66,15 @@
                         <li class="nav-item"><a class="nav-link tl-navlink @On("/driver")" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> Driver</a></li>
                         <li class="nav-item"><a class="nav-link tl-navlink @On("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#buildings"></use></svg> Company</a></li>
                         <li class="nav-item"><a class="nav-link tl-navlink @On("/sysadmin")" href="/sysadmin"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#shield-lock"></use></svg> System admin</a></li>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item ms-lg-2">
+                                <form method="post" asp-page="/Logout" class="d-flex align-items-center gap-2 py-2 py-lg-0">
+                                    <a class="small text-decoration-none text-body-secondary text-truncate" style="max-width: 12rem" href="/account/password" title="Change password">@User.GetFullName()</a>
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Log out</button>
+                                </form>
+                            </li>
+                        }
                     </ul>
                 </div>
             </div>
@@ -96,5 +106,6 @@
     </footer>
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

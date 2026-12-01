@@ -1,0 +1,31 @@
+@page "/sysadmin/login"
+@model TransLogWebApp.Pages.SysAdmin.LoginModel
+@{
+    ViewData["Title"] = "System admin login";
+    ViewData["Area"] = "sysadmin";
+}
+<section class="py-5">
+    <div class="container" style="max-width: 440px">
+        <h1 class="h3 mb-4">System admin login</h1>
+
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-danger">@Model.Error</div>
+        }
+
+        <form method="post" class="tl-card">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div class="mb-3">
+                <label asp-for="Login" class="form-label">Email</label>
+                <input asp-for="Login" type="email" class="form-control" autocomplete="username" autocapitalize="none" autofocus />
+                <span asp-validation-for="Login" class="text-danger small"></span>
+            </div>
+            <div class="mb-4">
+                <label asp-for="Password" class="form-label">Password</label>
+                <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                <span asp-validation-for="Password" class="text-danger small"></span>
+            </div>
+            <button type="submit" class="btn btn-tl w-100">Log in</button>
+        </form>
+    </div>
+</section>

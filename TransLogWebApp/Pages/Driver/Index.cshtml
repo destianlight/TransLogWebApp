@@ -1,8 +1,12 @@
 @page "/driver"
+@using TransLogWebApp.Security
 @{
     ViewData["Title"] = "Driver";
     ViewData["Area"] = "driver";
-    ViewData["Theme"] = "dark";
 }
-<div class="container py-4"><h1 class="h3">Driver area</h1>
-<p class="text-secondary">Empty for now. Login and features come in the next parts.</p></div>
+<div class="container py-4">
+    <h1 class="h3">Hello, @User.GetFullName()</h1>
+    <p class="text-secondary">@User.GetCompanyName()</p>
+    <p class="text-secondary">Scanning documents comes in the next parts.</p>
+    <a class="btn btn-outline-secondary" href="/account/password">Change password</a>
+</div>

@@ -1,0 +1,39 @@
+@page "/company/login"
+@model TransLogWebApp.Pages.Company.LoginModel
+@{
+    ViewData["Title"] = "Office login";
+    ViewData["Area"] = "company";
+}
+<section class="py-5">
+    <div class="container" style="max-width: 440px">
+        <h1 class="h3 mb-4">Office login</h1>
+
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-danger">
+                @Model.Error
+                @if (Model.ErrorLinkUrl is not null)
+                {
+                    <div class="mt-2"><a class="alert-link" href="@Model.ErrorLinkUrl">@Model.ErrorLinkText</a></div>
+                }
+            </div>
+        }
+
+        <form method="post" class="tl-card">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div class="mb-3">
+                <label asp-for="Login" class="form-label">Email or cell number</label>
+                <input asp-for="Login" class="form-control" autocomplete="username" autocapitalize="none" autofocus />
+                <span asp-validation-for="Login" class="text-danger small"></span>
+            </div>
+            <div class="mb-4">
+                <label asp-for="Password" class="form-label">Password</label>
+                <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                <span asp-validation-for="Password" class="text-danger small"></span>
+            </div>
+            <button type="submit" class="btn btn-tl w-100">Log in</button>
+        </form>
+
+        <p class="small text-body-secondary mt-4">Forgot your password? Ask your company's owner, or message TransLog.</p>
+    </div>
+</section>

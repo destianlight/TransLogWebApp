@@ -13,8 +13,7 @@ using Microsoft.Data.SqlClient;
 
 namespace TransLogWebApp.Pages.SysAdmin;
 
-// System info for TransLog staff. TEMPORARY GATE: until SysAdmin login exists, the page is only
-// reachable with ?key=<SysAdmin:TempKey>. If the key is not set in settings, the page returns 404.
+// System info for TransLog staff. Only a logged-in system admin can open it (see Program.cs).
 public class SystemInfoModel : PageModel
 {
     public record Row(string Label, string Value, string? Note = null);
@@ -31,32 +30,20 @@ public class SystemInfoModel : PageModel
         _http = http;
     }
 
-    public string Key { get; private set; } = "";
     public List<Section> Info { get; private set; } = new();
     public List<Section>? Tests { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(string? key)
+    public async Task<IActionResult> OnGetAsync()
     {
-        if (!KeyOk(key)) return NotFound();
-        Key = key!;
         Info = await BuildInfoAsync();
         return Page();
     }
 
-    public async Task<IActionResult> OnPostRunTestsAsync(string? key)
+    public async Task<IActionResult> OnPostRunTestsAsync()
     {
-        if (!KeyOk(key)) return NotFound();
-        Key = key!;
         Info = await BuildInfoAsync();
         Tests = await RunTestsAsync();
         return Page();
-    }
-
-    private bool KeyOk(string? given)
-    {
-        var key = _config["SysAdmin:TempKey"];
-        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrEmpty(given)) return false;
-        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(given));
     }
 
     // South Africa has no daylight saving: always UTC+2.

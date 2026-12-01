@@ -1,8 +1,15 @@
 @page "/sysadmin"
+@using TransLogWebApp.Security
 @{
     ViewData["Title"] = "SysAdmin";
     ViewData["Area"] = "sysadmin";
-    ViewData["Theme"] = "auto";
 }
-<div class="container py-4"><h1 class="h3">SysAdmin area</h1>
-<p class="text-secondary">Login and features come in the next parts.</p></div>
+<div class="container py-4">
+    <h1 class="h3">System admin</h1>
+    <p class="text-secondary">Logged in as @User.GetFullName().</p>
+    <div class="d-flex flex-column gap-2" style="max-width: 360px">
+        <a class="btn btn-tl" href="/sysadmin/companies">Companies</a>
+        <a class="btn btn-outline-secondary" href="/sysadmin/system-info">System info</a>
+        <a class="btn btn-outline-secondary" href="/account/password">Change password</a>
+    </div>
+</div>
