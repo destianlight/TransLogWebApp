@@ -1,0 +1,95 @@
+@page "/company/users/{userId:int}"
+@model TransLogWebApp.Pages.Company.Users.EditModel
+@{
+    ViewData["Title"] = Model.DisplayName;
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <p class="mb-2"><a href="/company/users">&larr; Users</a></p>
+        <h1 class="tl-h2 mb-1">@Model.DisplayName</h1>
+        <p class="text-body-secondary mb-4">
+            @if (Model.LastLoginAt.HasValue)
+            {
+                <span>Last login @Model.LastLoginAt.Value.AddHours(2).ToString("yyyy-MM-dd HH:mm")</span>
+            }
+            else
+            {
+                <span>Never logged in</span>
+            }
+            @if (Model.LockedOut)
+            {
+                <span class="badge text-bg-warning ms-2">Locked (too many wrong passwords)</span>
+            }
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+
+        <partial name="_LoginDetails" />
+
+        <form method="post" class="tl-card mb-4">
+            <h2 class="h5 mb-3">Details</h2>
+            <div class="mb-3">
+                <label asp-for="Form.FullName" class="form-label">Full name</label>
+                <input asp-for="Form.FullName" class="form-control" />
+                <span asp-validation-for="Form.FullName" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Email" class="form-label">Email (used to log in)</label>
+                <input asp-for="Form.Email" class="form-control" type="email" autocapitalize="none" autocomplete="off" />
+                <span asp-validation-for="Form.Email" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Cell" class="form-label">Cell number (also works as the login)</label>
+                <input asp-for="Form.Cell" class="form-control" type="tel" inputmode="tel" autocomplete="off" />
+                <span asp-validation-for="Form.Cell" class="text-danger small"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Form.Role" class="form-label">Role</label>
+                <select asp-for="Form.Role" class="form-select">
+                    @foreach (var role in Model.RoleChoices)
+                    {
+                        <option value="@role">@role</option>
+                    }
+                </select>
+                <span asp-validation-for="Form.Role" class="text-danger small"></span>
+            </div>
+            <div class="form-check form-switch mb-4">
+                <input asp-for="IsActive" class="form-check-input" role="switch" />
+                <label asp-for="IsActive" class="form-check-label">Active (switch off to block this user; he is logged out within a minute)</label>
+            </div>
+            <button type="submit" class="btn btn-tl">Save</button>
+        </form>
+
+        <form method="post" asp-page-handler="ResetPassword" class="tl-card mb-4">
+            <h2 class="h5 mb-3">Reset password</h2>
+            <p class="small text-body-secondary">The user is logged out on every phone and computer. You get the Copy details box to send him the new password.</p>
+            <label for="newPassword" class="form-label">New password (at least 6 characters)</label>
+            <div class="input-group mb-3">
+                <input id="newPassword" name="newPassword" class="form-control" type="text" autocomplete="off" autocapitalize="none" />
+                <button type="button" class="btn btn-outline-secondary" data-generate-password="newPassword">Generate</button>
+            </div>
+            <button type="submit" class="btn btn-tl">Reset password</button>
+        </form>
+
+        @if (Model.CanDelete)
+        {
+            <form method="post" asp-page-handler="Delete" class="tl-card mb-4"
+                  onsubmit="return confirm('Delete this user? This cannot be undone.');">
+                <h2 class="h5 mb-2">Delete user</h2>
+                <p class="small text-body-secondary">This user has never logged in, so he can be removed completely. After his first login he can only be switched off.</p>
+                <button type="submit" class="btn btn-outline-danger">Delete user</button>
+            </form>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="/js/password-gen.js" asp-append-version="true"></script>
+}

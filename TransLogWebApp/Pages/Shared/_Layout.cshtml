@@ -77,6 +77,7 @@
                             if (userArea == LoginArea.SysAdmin)
                             {
                                 <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/sysadmin") @On("/sysadmin/companies")" href="/sysadmin"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#buildings"></use></svg> Companies</a></li>
+                                <li class="nav-item"><a class="nav-link tl-navlink @On("/sysadmin/admins")" href="/sysadmin/admins"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-gear"></use></svg> TransLog admins</a></li>
                                 <li class="nav-item dropdown">
                                     <a class="nav-link tl-navlink dropdown-toggle @On("/sysadmin/system-info")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> System</a>
                                     <ul class="dropdown-menu dropdown-menu-end">
@@ -91,6 +92,10 @@
                             else if (userArea == LoginArea.Company)
                             {
                                 <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
+                                if (User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin))
+                                {
+                                    <li class="nav-item"><a class="nav-link tl-navlink @On("/company/users")" href="/company/users"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#people"></use></svg> Users</a></li>
+                                }
                             }
                             <li class="nav-item dropdown">
                                 <a class="nav-link tl-navlink dropdown-toggle fw-semibold @On("/account")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">

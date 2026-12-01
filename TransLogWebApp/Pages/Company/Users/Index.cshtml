@@ -1,0 +1,73 @@
+@page "/company/users"
+@model TransLogWebApp.Pages.Company.Users.IndexModel
+@{
+    ViewData["Title"] = "Users";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 860px">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <h1 class="tl-h2 mb-0">Users</h1>
+            <a class="btn btn-tl" href="/company/users/new">Add user</a>
+        </div>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <partial name="_LoginDetails" />
+
+        <p class="text-body-secondary small">
+            Owners are added and changed by TransLog; ask us on WhatsApp. To change your own password use Change password in the menu.
+        </p>
+
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr><th>Name</th><th>Email and cell</th><th>Role</th><th>Last login</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model.Rows)
+                    {
+                        <tr>
+                            <td>
+                                @if (u.CanEdit)
+                                {
+                                    <a href="/company/users/@u.Id">@u.FullName</a>
+                                }
+                                else
+                                {
+                                    <text>@u.FullName</text>
+                                    if (u.IsMe)
+                                    {
+                                        <span class="small text-body-secondary">(you)</span>
+                                    }
+                                }
+                            </td>
+                            <td>@u.Email<div class="small text-body-secondary">@u.Cell</div></td>
+                            <td>@u.Role</td>
+                            @* South Africa has no daylight saving: always UTC+2. *@
+                            <td class="small">@(u.LastLoginAt.HasValue ? u.LastLoginAt.Value.AddHours(2).ToString("yyyy-MM-dd HH:mm") : "Never")</td>
+                            <td>
+                                @if (!u.IsActive)
+                                {
+                                    <span class="badge text-bg-secondary">Off</span>
+                                }
+                                else if (u.LockedOut)
+                                {
+                                    <span class="badge text-bg-warning">Locked</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-success">Active</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>

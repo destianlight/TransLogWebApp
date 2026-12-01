@@ -25,6 +25,12 @@ public static class Roles
 
     /// <summary>Office roles of a company: they open the company area.</summary>
     public static readonly string[] Company = [Owner, Admin, Manager, Capturer, Viewer];
+
+    /// <summary>
+    /// Roles an Owner or Admin can give (and change) in the company area. Owners are made and changed by TransLog only,
+    /// so an Admin never touches an Owner.
+    /// </summary>
+    public static readonly string[] CompanyGive = [Admin, Manager, Capturer, Viewer];
 }
 
 public static class Policies
@@ -33,6 +39,9 @@ public static class Policies
 
     /// <summary>Any office user of a company.</summary>
     public const string CompanyMember = "CompanyMember";
+
+    /// <summary>An Owner or Admin of a company: manages the company's users.</summary>
+    public const string CompanyAdmin = "CompanyAdmin";
 
     /// <summary>A driver of a company.</summary>
     public const string DriverMember = "DriverMember";
