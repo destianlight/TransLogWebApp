@@ -1,0 +1,100 @@
+@page "/company/media/{id:long}"
+@model TransLogWebApp.Pages.Company.Media.DetailsModel
+@using System.Globalization
+@using TransLogWebApp.Data
+@{
+    var m = Model.Item;
+    ViewData["Title"] = "Media " + m.Id;
+    ViewData["Area"] = "company";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <a href="/company/media">&larr; Media</a>
+            <div class="d-flex gap-2">
+                @if (Model.NewerId is long newer)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="/company/media/@newer">&larr; Newer</a>
+                }
+                @if (Model.OlderId is long older)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="/company/media/@older">Older &rarr;</a>
+                }
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <a href="/files/media/@m.Id" target="_blank" rel="noopener">
+                    <img src="/files/media/@m.Id" alt="Photo @m.Id" class="img-fluid rounded border" style="max-height: 80vh; width: 100%; object-fit: contain; background: var(--bs-secondary-bg)" />
+                </a>
+                @if (!string.IsNullOrEmpty(m.Text))
+                {
+                    <div class="tl-card mt-3">
+                        <div class="small text-body-secondary mb-1">Driver's text</div>
+                        <div style="white-space: pre-wrap">@m.Text</div>
+                    </div>
+                }
+            </div>
+
+            <div class="col-lg-5">
+                <h1 class="tl-h2 mb-1">@(m.Vehicle ?? "No vehicle")</h1>
+                <p class="text-body-secondary mb-3">@m.Driver · @DetailsModel.Sa(m.CapturedAt)</p>
+
+                <table class="table table-sm small align-middle">
+                    <tbody>
+                        <tr><th class="fw-normal text-body-secondary">Taken</th><td>@DetailsModel.Sa(m.CapturedAt)</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">Received</th><td>@DetailsModel.Sa(m.UploadedAt)</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">From</th><td>@(m.Source == MediaSource.Gallery ? "Phone gallery" : "TransLog camera")</td></tr>
+                        <tr>
+                            <th class="fw-normal text-body-secondary">Position</th>
+                            <td>
+                                @if (m.Lat is double lat && m.Lng is double lng)
+                                {
+                                    <a href="@DetailsModel.MapUrl(lat, lng)" target="_blank" rel="noopener">@lat.ToString("0.00000", inv), @lng.ToString("0.00000", inv)</a>
+                                    @if (m.Accuracy is double acc)
+                                    {
+                                        <span class="text-body-secondary">(± @acc.ToString("0", inv) m)</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-warning">No GPS</span>
+                                }
+                            </td>
+                        </tr>
+                        @if (m.Altitude is double alt)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Altitude</th><td>@alt.ToString("0", inv) m</td></tr>
+                        }
+                        @if (m.Speed is double spd)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Speed</th><td>@((spd * 3.6).ToString("0", inv)) km/h@(m.Heading is double h ? $", heading {h.ToString("0", inv)}°" : "")</td></tr>
+                        }
+                        @if (m.GpsAt is DateTime gpsAt)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">GPS fix</th><td>@DetailsModel.Sa(gpsAt)</td></tr>
+                        }
+                        @if (m.ExifTime is DateTime exif)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Photo's own date</th><td>@exif.ToString("yyyy-MM-dd HH:mm:ss")</td></tr>
+                        }
+                        @if (m.ExifLat is double elat && m.ExifLng is double elng)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Photo's own position</th><td><a href="@DetailsModel.MapUrl(elat, elng)" target="_blank" rel="noopener">@elat.ToString("0.00000", inv), @elng.ToString("0.00000", inv)</a></td></tr>
+                        }
+                        <tr><th class="fw-normal text-body-secondary">Size</th><td>@(m.Width)×@(m.Height), @((m.Bytes / 1024.0).ToString("0", inv)) KB</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">Status</th><td>@m.Status</td></tr>
+                        @if (!string.IsNullOrEmpty(m.AppVersion))
+                        {
+                            <tr><th class="fw-normal text-body-secondary">App version</th><td>@m.AppVersion</td></tr>
+                        }
+                        <tr><th class="fw-normal text-body-secondary">Number</th><td>@m.Id</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,236 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using TransLogWebApp.Data;
+using TransLogWebApp.Security;
+using TransLogWebApp.Storage;
+
+namespace TransLogWebApp.Capture;
+
+/// <summary>
+/// The phone's side of capture:
+/// <list type="bullet">
+/// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
+/// <item><c>POST /api/driver/media</c> (upload key): one photo with its details. Sending the same item again is fine.</item>
+/// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
+/// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview), for the office and the driver himself.</item>
+/// </list>
+/// </summary>
+public static class MediaEndpoints
+{
+    public const int MaxPhotoBytes = 20 * 1024 * 1024;
+    public const int MaxThumbBytes = 300 * 1024;
+
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/driver/upload-key", async (HttpContext ctx, UploadKeys keys) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (ctx.User.GetUserId() is not int userId || ctx.User.GetCompanyId() is not int companyId)
+                return Results.Unauthorized();
+
+            var model = ctx.Request.Headers["Sec-CH-UA-Model"].ToString().Trim('"');
+            var appVersion = ctx.Request.Headers["X-App-Version"].ToString();
+            var device = string.Join(" | ", new[] { model, appVersion, ctx.Request.Headers.UserAgent.ToString() }.Where(s => s.Length > 0));
+            var (key, expiresAt) = await keys.IssueAsync(userId, companyId, device);
+            return Results.Json(new { key, expiresAt });
+        }).RequireAuthorization(Policies.DriverMember);
+
+        // The key is checked inside (no login cookie needed). IIS allows about 28 MB per request, enough for one photo.
+        app.MapPost("/api/driver/media", Upload).AllowAnonymous();
+
+        app.MapPost("/api/driver/media/check", async (HttpContext ctx, UploadKeys keys, AppDbContext db) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (await keys.CheckAsync(ctx.Request) is not { } owner)
+                return Results.Unauthorized();
+
+            var body = await ctx.Request.ReadFromJsonAsync<CheckRequest>();
+            var ids = body?.Ids?.Distinct().Take(500).ToList() ?? [];
+            var have = await db.Media.AsNoTracking()
+                .Where(m => m.DriverId == owner.UserId && ids.Contains(m.ClientId))
+                .Select(m => m.ClientId)
+                .ToListAsync();
+            return Results.Json(new { have });
+        }).AllowAnonymous();
+
+        app.MapGet("/files/media/{id:long}", async (long id, HttpContext ctx, AppDbContext db, MediaStorage storage) =>
+        {
+            var me = ctx.User;
+            if (me.GetCompanyId() is not int companyId)
+                return Results.NotFound();
+            var office = Roles.Company.Any(me.IsInRole);
+            var userId = me.GetUserId();
+
+            var row = await db.Media.AsNoTracking()
+                .Where(m => m.Id == id && m.CompanyId == companyId && (office || m.DriverId == userId))
+                .Select(m => new { m.FilePath, m.ThumbPath, m.ContentType })
+                .FirstOrDefaultAsync();
+            if (row is null)
+                return Results.NotFound();
+
+            var wantThumb = ctx.Request.Query["thumb"] == "1" && row.ThumbPath is not null;
+            var full = storage.FullPath(wantThumb ? row.ThumbPath! : row.FilePath);
+            if (!File.Exists(full))
+                return Results.NotFound();
+
+            // Media never change, so the phone and browser may keep them.
+            ctx.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+            return Results.File(full, wantThumb ? "image/jpeg" : row.ContentType);
+        }).RequireAuthorization();
+    }
+
+    public sealed record CheckRequest(List<Guid>? Ids);
+
+    private static async Task<IResult> Upload(HttpContext ctx, UploadKeys keys, AppDbContext db, MediaStorage storage, ILoggerFactory logs)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        if (await keys.CheckAsync(ctx.Request) is not { } owner)
+            return Results.Unauthorized();
+        if (!ctx.Request.HasFormContentType)
+            return Bad("Send the photo as a form.");
+
+        var form = await ctx.Request.ReadFormAsync();
+        if (!Guid.TryParse(form["clientId"], out var clientId) || clientId == Guid.Empty)
+            return Bad("clientId is missing.");
+
+        // Already here (the phone lost the answer last time): say so and keep the first one.
+        var existing = await db.Media.AsNoTracking()
+            .Where(m => m.DriverId == owner.UserId && m.ClientId == clientId)
+            .Select(m => (long?)m.Id)
+            .FirstOrDefaultAsync();
+        if (existing is long existingId)
+            return Results.Json(new { id = existingId, duplicate = true });
+
+        var file = form.Files["file"];
+        if (file is null || file.Length == 0)
+            return Bad("No photo was sent.");
+        if (file.Length > MaxPhotoBytes)
+            return Bad("The photo is too big.");
+        var photo = await ReadAll(file);
+        if (JpegInfo.Read(photo) is not { } size)
+            return Bad("That file is not a JPEG photo.");
+
+        byte[]? thumb = null;
+        var thumbFile = form.Files["thumb"];
+        if (thumbFile is { Length: > 0 and <= MaxThumbBytes })
+        {
+            thumb = await ReadAll(thumbFile);
+            if (JpegInfo.Read(thumb) is null)
+                thumb = null;
+        }
+
+        var now = DateTime.UtcNow;
+        // A missing time, or one far in the future (phone clock wrong), becomes the upload time.
+        var capturedAt = Time(form["capturedAt"]) is DateTime c && c <= now.AddMinutes(10) ? c : now;
+
+        // The vehicle the driver had at that moment, from the link history.
+        var vehicleId = await db.DriverVehicleLinks.AsNoTracking()
+            .Where(l => l.DriverId == owner.UserId && l.LinkedAt <= capturedAt && (l.UnlinkedAt == null || l.UnlinkedAt > capturedAt))
+            .OrderByDescending(l => l.LinkedAt)
+            .Select(l => (int?)l.VehicleId)
+            .FirstOrDefaultAsync();
+
+        var baseName = MediaStorage.BaseName(owner.CompanyId, now, clientId);
+        var m = new Media
+        {
+            CompanyId = owner.CompanyId,
+            DriverId = owner.UserId,
+            VehicleId = vehicleId,
+            ClientId = clientId,
+            Kind = MediaKind.Photo,
+            Source = form["source"] == "gallery" ? MediaSource.Gallery : MediaSource.Camera,
+            FilePath = baseName + ".jpg",
+            ThumbPath = thumb is null ? null : baseName + "_t.jpg",
+            ContentType = "image/jpeg",
+            Bytes = photo.Length,
+            Width = size.Width,
+            Height = size.Height,
+            CapturedAt = capturedAt,
+            CapturedLat = Lat(form["lat"]),
+            CapturedLng = Lng(form["lng"]),
+            GpsAccuracy = Num(form["accuracy"]),
+            GpsAltitude = Num(form["altitude"]),
+            GpsAltitudeAccuracy = Num(form["altitudeAccuracy"]),
+            GpsHeading = Num(form["heading"]),
+            GpsSpeed = Num(form["speed"]),
+            GpsAt = Time(form["gpsAt"]),
+            ExifTime = LocalTime(form["exifTime"]),
+            ExifLat = Lat(form["exifLat"]),
+            ExifLng = Lng(form["exifLng"]),
+            UploadedAt = now,
+            ContextText = UploadKeys.Cut(form["text"], 2000),
+            Status = MediaStatus.New,
+            AppVersion = UploadKeys.Cut(form["appVersion"], 40),
+            UploadKeyId = owner.KeyId,
+        };
+        // A position needs both halves.
+        if (m.CapturedLat is null || m.CapturedLng is null)
+        {
+            m.CapturedLat = null;
+            m.CapturedLng = null;
+        }
+        if (m.ExifLat is null || m.ExifLng is null)
+        {
+            m.ExifLat = null;
+            m.ExifLng = null;
+        }
+
+        // Files first: a row never points at a missing file.
+        await storage.WriteAsync(m.FilePath, photo);
+        if (thumb is not null)
+            await storage.WriteAsync(m.ThumbPath!, thumb);
+
+        db.Media.Add(m);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // The same item arrived twice at the same moment: the other request stored it (same file names).
+            var other = await db.Media.AsNoTracking()
+                .Where(x => x.DriverId == owner.UserId && x.ClientId == clientId)
+                .Select(x => (long?)x.Id)
+                .FirstOrDefaultAsync();
+            if (other is long otherId)
+                return Results.Json(new { id = otherId, duplicate = true });
+            throw;
+        }
+
+        try
+        {
+            await storage.WriteDetailsAsync(baseName, m);
+        }
+        catch (IOException ex)
+        {
+            // The row and photo are safe; the details file is only a copy.
+            logs.CreateLogger("Media").LogWarning(ex, "Could not write the details file for media {Id}.", m.Id);
+        }
+
+        return Results.Json(new { id = m.Id, duplicate = false, vehicle = vehicleId is not null });
+    }
+
+    private static IResult Bad(string message) => Results.BadRequest(new { error = message });
+
+    private static async Task<byte[]> ReadAll(IFormFile file)
+    {
+        using var ms = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(ms);
+        return ms.ToArray();
+    }
+
+    private static double? Num(string? s) =>
+        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d : null;
+
+    private static double? Lat(string? s) => Num(s) is double d && d is >= -90 and <= 90 ? d : null;
+
+    private static double? Lng(string? s) => Num(s) is double d && d is >= -180 and <= 180 ? d : null;
+
+    /// <summary>An ISO 8601 time with its zone (the phone sends toISOString()), as UTC.</summary>
+    private static DateTime? Time(string? s) =>
+        DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.UtcDateTime : null;
+
+    /// <summary>A time without a zone, kept as written ("2026-12-02T14:32:10").</summary>
+    private static DateTime? LocalTime(string? s) =>
+        DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? DateTime.SpecifyKind(t, DateTimeKind.Unspecified) : null;
+}

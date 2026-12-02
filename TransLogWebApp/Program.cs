@@ -141,6 +141,8 @@ builder.Services.AddRazorPages(o =>
 
 builder.Services.AddScoped<TransLogWebApp.Storage.PhotoService>();
 builder.Services.AddScoped<TransLogWebApp.Fleet.LinkService>();
+builder.Services.AddScoped<TransLogWebApp.Capture.MediaStorage>();
+builder.Services.AddScoped<TransLogWebApp.Capture.UploadKeys>();
 
 var app = builder.Build();
 
@@ -177,4 +179,5 @@ app.UseAuthorization();
 app.MapRazorPages();
 TransLogWebApp.Storage.PhotoFiles.Map(app);
 TransLogWebApp.Pwa.DriverAppEndpoints.Map(app);
+TransLogWebApp.Capture.MediaEndpoints.Map(app);
 app.Run();

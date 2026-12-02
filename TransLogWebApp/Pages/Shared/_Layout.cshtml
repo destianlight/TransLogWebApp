@@ -93,6 +93,7 @@
                             {
                                 <li class="nav-item"><a class="nav-link tl-navlink @OnExact("/company")" href="/company"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
                                 <li class="nav-item"><a class="nav-link tl-navlink @On("/company/vehicles")" href="/company/vehicles"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> Vehicles</a></li>
+                                <li class="nav-item"><a class="nav-link tl-navlink @On("/company/media")" href="/company/media"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> Media</a></li>
                                 if (User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Manager))
                                 {
                                     <li class="nav-item"><a class="nav-link tl-navlink @On("/company/drivers")" href="/company/drivers"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-vcard"></use></svg> Drivers</a></li>

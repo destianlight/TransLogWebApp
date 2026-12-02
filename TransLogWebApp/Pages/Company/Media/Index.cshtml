@@ -1,0 +1,108 @@
+@page "/company/media"
+@model TransLogWebApp.Pages.Company.Media.IndexModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Media";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h1 class="tl-h2 mb-0">Media</h1>
+            <span class="text-body-secondary small">@Model.Total item@(Model.Total == 1 ? "" : "s")</span>
+        </div>
+        <p class="text-body-secondary small mb-4">Everything your drivers sent from their phones, newest first. Nothing here is checked yet.</p>
+
+        <form method="get" class="row g-2 align-items-end mb-4">
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="driverId">Driver</label>
+                <select class="form-select" id="driverId" name="driverId">
+                    <option value="">All drivers</option>
+                    @foreach (var o in Model.Drivers)
+                    {
+                        <option value="@o.Value" selected="@(o.Value == Model.DriverId?.ToString())">@o.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
+                <select class="form-select" id="vehicleId" name="vehicleId">
+                    <option value="">All vehicles</option>
+                    @foreach (var o in Model.Vehicles)
+                    {
+                        <option value="@o.Value" selected="@(o.Value == Model.VehicleId?.ToString())">@o.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="day">Day</label>
+                <input class="form-control" type="date" id="day" name="day" value="@(Model.Day?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="col-6 col-md-3 d-flex gap-2">
+                <button class="btn btn-tl flex-grow-1" type="submit">Show</button>
+                <a class="btn btn-outline-secondary" href="/company/media">Clear</a>
+            </div>
+        </form>
+
+        @if (Model.Rows.Count == 0)
+        {
+            <div class="tl-card"><p class="mb-0">Nothing yet.</p></div>
+        }
+        else
+        {
+            <div class="row g-3">
+                @* South Africa has no daylight saving: always UTC+2. *@
+                @foreach (var r in Model.Rows)
+                {
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <a class="tl-card tl-card-link d-block p-0 overflow-hidden h-100" href="/company/media/@r.Id">
+                            <img src="/files/media/@r.Id@(r.HasThumb ? "?thumb=1" : "")" alt="Photo @r.Id" loading="lazy"
+                                 style="width:100%; aspect-ratio: 4 / 3; object-fit: cover; display:block; background: var(--bs-secondary-bg)" />
+                            <div class="p-2 small">
+                                <div class="fw-semibold">@(r.Vehicle ?? "No vehicle")</div>
+                                <div class="text-body-secondary">@r.Driver</div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span>@r.CapturedAt.AddHours(2).ToString("d MMM HH:mm")</span>
+                                    <span class="text-body-secondary">
+                                        @if (r.Source == MediaSource.Gallery)
+                                        {
+                                            <svg class="bi" aria-label="From the gallery"><use href="/images/icons.svg#images"></use></svg>
+                                        }
+                                        @if (r.HasText)
+                                        {
+                                            <svg class="bi" aria-label="Has text"><use href="/images/icons.svg#chat-square-text"></use></svg>
+                                        }
+                                        @if (r.HasGps)
+                                        {
+                                            <svg class="bi" aria-label="Has GPS"><use href="/images/icons.svg#geo-alt-fill"></use></svg>
+                                        }
+                                        else
+                                        {
+                                            <svg class="bi text-warning" aria-label="No GPS"><use href="/images/icons.svg#exclamation-triangle"></use></svg>
+                                        }
+                                    </span>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+
+            <div class="d-flex justify-content-between mt-4">
+                @if (Model.PageNo > 1)
+                {
+                    <a class="btn btn-outline-secondary" href="@Model.PageUrl(Model.PageNo - 1)">&larr; Newer</a>
+                }
+                else
+                {
+                    <span></span>
+                }
+                @if (Model.HasMore)
+                {
+                    <a class="btn btn-outline-secondary" href="@Model.PageUrl(Model.PageNo + 1)">Older &rarr;</a>
+                }
+            </div>
+        }
+    </div>
+</section>

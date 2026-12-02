@@ -1,0 +1,106 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using TransLogWebApp.Data;
+using TransLogWebApp.Security;
+
+namespace TransLogWebApp.Pages.Company.Media;
+
+/// <summary>Everything the drivers of the company sent, newest first, with simple filters. Every office role can look.</summary>
+public class IndexModel(AppDbContext db) : PageModel
+{
+    public const int PageSize = 48;
+
+    public record Row(long Id, bool HasThumb, DateTime CapturedAt, string Driver, string? Vehicle, MediaSource Source, bool HasGps, bool HasText);
+
+    public List<Row> Rows { get; private set; } = [];
+
+    public List<SelectListItem> Drivers { get; private set; } = [];
+
+    public List<SelectListItem> Vehicles { get; private set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public int? DriverId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int? VehicleId { get; set; }
+
+    /// <summary>A day in South African time.</summary>
+    [BindProperty(SupportsGet = true)]
+    public DateOnly? Day { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "p")]
+    public int PageNo { get; set; } = 1;
+
+    public bool HasMore { get; private set; }
+
+    public int Total { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        if (User.GetCompanyId() is not int companyId)
+            return NotFound();
+        if (PageNo < 1)
+            PageNo = 1;
+
+        var q = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId);
+        if (DriverId is int d)
+            q = q.Where(m => m.DriverId == d);
+        if (VehicleId is int v)
+            q = q.Where(m => m.VehicleId == v);
+        if (Day is DateOnly day)
+        {
+            // South Africa is always UTC+2: the day runs from 22:00 UTC the evening before.
+            var from = day.ToDateTime(TimeOnly.MinValue).AddHours(-2);
+            var to = from.AddDays(1);
+            q = q.Where(m => m.CapturedAt >= from && m.CapturedAt < to);
+        }
+
+        Total = await q.CountAsync();
+        var rows = await q
+            .OrderByDescending(m => m.CapturedAt).ThenByDescending(m => m.Id)
+            .Skip((PageNo - 1) * PageSize)
+            .Take(PageSize + 1)
+            .Select(m => new Row(
+                m.Id,
+                m.ThumbPath != null,
+                m.CapturedAt,
+                m.Driver!.FullName,
+                m.Vehicle != null ? m.Vehicle.RegistrationNo : null,
+                m.Source,
+                m.CapturedLat != null,
+                m.ContextText != null))
+            .ToListAsync();
+        HasMore = rows.Count > PageSize;
+        Rows = rows.Take(PageSize).ToList();
+
+        // Only drivers and vehicles that have sent something.
+        Drivers = await db.Media.AsNoTracking()
+            .Where(m => m.CompanyId == companyId)
+            .Select(m => new { m.DriverId, m.Driver!.FullName })
+            .Distinct()
+            .OrderBy(x => x.FullName)
+            .Select(x => new SelectListItem(x.FullName, x.DriverId.ToString()))
+            .ToListAsync();
+        Vehicles = await db.Media.AsNoTracking()
+            .Where(m => m.CompanyId == companyId && m.VehicleId != null)
+            .Select(m => new { Id = m.VehicleId!.Value, m.Vehicle!.RegistrationNo })
+            .Distinct()
+            .OrderBy(x => x.RegistrationNo)
+            .Select(x => new SelectListItem(x.RegistrationNo, x.Id.ToString()))
+            .ToListAsync();
+        return Page();
+    }
+
+    /// <summary>The address of another page of results with the same filters.</summary>
+    public string PageUrl(int page)
+    {
+        var parts = new List<string>();
+        if (DriverId is int d) parts.Add($"driverId={d}");
+        if (VehicleId is int v) parts.Add($"vehicleId={v}");
+        if (Day is DateOnly day) parts.Add($"day={day:yyyy-MM-dd}");
+        if (page > 1) parts.Add($"p={page}");
+        return "/company/media" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
+    }
+}

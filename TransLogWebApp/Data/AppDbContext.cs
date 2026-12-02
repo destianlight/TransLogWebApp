@@ -14,6 +14,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<DriverVehicleLink> DriverVehicleLinks => Set<DriverVehicleLink>();
 
+    public DbSet<Media> Media => Set<Media>();
+
+    public DbSet<UploadKey> UploadKeys => Set<UploadKey>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -44,6 +48,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // One open link per driver and one per vehicle (a link is open while UnlinkedAt is empty).
             l.HasIndex(x => x.DriverId).IsUnique().HasFilter("[UnlinkedAt] IS NULL").HasDatabaseName("IX_DriverVehicleLinks_OpenDriver");
             l.HasIndex(x => x.VehicleId).IsUnique().HasFilter("[UnlinkedAt] IS NULL").HasDatabaseName("IX_DriverVehicleLinks_OpenVehicle");
+        });
+
+        b.Entity<Media>(m =>
+        {
+            m.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            // The same item sent twice by one driver is stored once.
+            m.HasIndex(x => new { x.DriverId, x.ClientId }).IsUnique();
+            m.HasIndex(x => new { x.CompanyId, x.CapturedAt });
+            m.HasIndex(x => new { x.VehicleId, x.CapturedAt });
+            m.Property(x => x.FilePath).HasMaxLength(200);
+            m.Property(x => x.ThumbPath).HasMaxLength(200);
+            m.Property(x => x.ContentType).HasMaxLength(50);
+            m.Property(x => x.ContextText).HasMaxLength(2000);
+            m.Property(x => x.AppVersion).HasMaxLength(40);
+        });
+
+        b.Entity<UploadKey>(k =>
+        {
+            k.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            k.HasIndex(x => x.KeyHash).IsUnique();
+            k.Property(x => x.KeyHash).HasMaxLength(64);
+            k.Property(x => x.DeviceInfo).HasMaxLength(300);
         });
 
         b.Entity<LoginLog>(l =>
