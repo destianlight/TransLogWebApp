@@ -17,7 +17,7 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = '6f1';
+    var APP_VERSION = '6f1a';
     var CHUNK = 2 * 1024 * 1024;   // part 6f1: a video goes up in pieces of this size
 
     // ---- Database ----
@@ -213,10 +213,13 @@
         for (var i = 0; i < total; i++) {
             if (have[i]) continue;
             var part = r.video.slice(i * CHUNK, Math.min(r.video.size, (i + 1) * CHUNK));
+            // Part 6f1a: sent as a form upload; the web firewall refuses a raw application/octet-stream body (403).
+            var fd = new FormData();
+            fd.append('part', part, 'part' + i + '.bin');
             var res = await fetch(url + '?index=' + i + '&total=' + total, {
                 method: 'POST',
-                headers: { 'X-Upload-Key': key, 'Content-Type': 'application/octet-stream' },
-                body: part
+                headers: { 'X-Upload-Key': key },
+                body: fd
             });
             if (!res.ok) return res;
             progress = { id: r.clientId, part: (i + 1) / total };
