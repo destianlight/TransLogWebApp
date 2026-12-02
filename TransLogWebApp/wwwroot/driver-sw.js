@@ -1,13 +1,17 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v3'; // Part 6e: new name so phones drop the old saved files
+var SHELL = 'tl-shell-v4'; // Part 6b1: new name so phones drop the old saved files
 var PHOTOS = 'tl-photos';
 var SLOW_MS = 3000;
 var PRECACHE = [
     '/driver',
     '/driver-app/home.css',
     '/driver-app/app.js',
+    '/driver/capture',
+    '/driver-app/capture.css',
+    '/driver-app/capture.js',
+    '/lib/exifr/lite.umd.js',
     '/css/site.css',
     '/lib/bootstrap/dist/css/bootstrap.min.css',
     '/lib/bootstrap/dist/js/bootstrap.bundle.min.js',
@@ -39,7 +43,7 @@ self.addEventListener('activate', function (event) {
 });
 
 function isAppPath(p) {
-    return p === '/driver' || p === '/driver/' || p === '/driver.webmanifest' ||
+    return p === '/driver' || p === '/driver/' || p === '/driver/capture' || p === '/driver.webmanifest' ||
         p.indexOf('/driver-app/') === 0 || p.indexOf('/css/') === 0 || p.indexOf('/lib/') === 0 ||
         p.indexOf('/fonts/') === 0 || p.indexOf('/images/') === 0 || p.indexOf('/js/') === 0;
 }

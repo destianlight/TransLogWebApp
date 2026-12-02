@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en-ZA" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0B1F3A" />
+    <title>Camera – TransLog</title>
+    <link rel="manifest" href="/driver.webmanifest" />
+    <link rel="icon" href="/images/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=6b1" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6b1" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6b1" />
+</head>
+<body>
+    <header class="tl-header">
+        <nav class="navbar navbar-expand" aria-label="Main">
+            <div class="container">
+                <a class="navbar-brand tl-brand" href="/driver">
+                    <svg class="tl-mark" aria-hidden="true"><use href="/images/icons.svg#tl-mark"></use></svg>
+                    <span>Trans<span class="tl-accent">Log</span></span>
+                </a>
+                <ul class="navbar-nav ms-auto flex-row tl-nav">
+                    <li class="nav-item">
+                        <a class="nav-link tl-navlink fw-semibold" href="/driver">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+        <div class="tl-areabar tl-areabar-driver">
+            <div class="container d-flex align-items-center gap-2 py-2">
+                <span class="tl-areabar-icon"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg></span>
+                <span class="fw-semibold text-truncate">My media</span>
+                <span class="small opacity-75 text-truncate" id="vehicleText"></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- No vehicle: the camera stays closed (decision B2). -->
+    <main class="container py-4" id="viewBlocked" hidden>
+        <div class="tl-card text-center py-4">
+            <svg class="bi tl-blocked-icon mb-2" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg>
+            <h1 class="h4">Link a vehicle first</h1>
+            <p class="text-secondary mb-3" id="blockedText">Photos are always saved with your vehicle.</p>
+            <div class="d-grid gap-2">
+                <a class="btn btn-tl btn-lg" href="/driver/vehicle" id="blockedLink" hidden>Choose my vehicle</a>
+                <button type="button" class="btn btn-outline-secondary" data-go="list">My media</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- The media list: last 7 days from the server plus what this visit is sending. -->
+    <main class="container py-4" id="viewList" hidden>
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h1 class="h3 mb-0">My media</h1>
+                <div class="small text-secondary">Last 7 days</div>
+            </div>
+            <button type="button" class="btn btn-tl btn-lg" id="another">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg> Another photo
+            </button>
+        </div>
+        <p class="small text-warning" id="listNote" hidden></p>
+        <div id="list" class="d-grid gap-2"></div>
+        <p class="text-secondary" id="listEmpty" hidden>No photos in the last 7 days.</p>
+    </main>
+
+    <!-- Camera: full screen. -->
+    <section class="tl-full tl-cam" id="viewCamera" hidden aria-label="Camera">
+        <video id="camVideo" playsinline muted autoplay></video>
+        <div class="tl-cam-flash" id="camFlash"></div>
+        <div class="tl-cam-top">
+            <button type="button" class="tl-round" data-go="list" aria-label="Close camera">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#x-lg"></use></svg>
+            </button>
+            <span class="tl-gps tl-gps-red" id="gpsBadge">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> <span id="gpsBadgeText">No GPS</span>
+            </span>
+            <button type="button" class="tl-round" id="torch" aria-label="Light" aria-pressed="false" hidden>
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#lightning-charge-fill"></use></svg>
+            </button>
+        </div>
+        <div class="tl-cam-msg" id="camMsg" hidden>
+            <p id="camMsgText" class="mb-3"></p>
+            <label class="btn btn-tl btn-lg">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera"></use></svg> Use phone camera
+                <input type="file" accept="image/*" capture="environment" hidden data-source="camera" />
+            </label>
+        </div>
+        <div class="tl-cam-busy" id="camBusy" hidden><div class="spinner-border" role="status"></div></div>
+        <div class="tl-cam-bottom">
+            <label class="tl-round tl-round-lg" aria-label="Pick from gallery">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg>
+                <input type="file" accept="image/*" hidden data-source="gallery" />
+            </label>
+            <button type="button" class="tl-shutter" id="shutter" aria-label="Take photo" disabled></button>
+            <label class="tl-round tl-round-lg" aria-label="Phone camera">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera"></use></svg>
+                <input type="file" accept="image/*" capture="environment" hidden data-source="camera" />
+            </label>
+        </div>
+    </section>
+
+    <!-- Review: note (text now, voice later), then Send or Discard. -->
+    <section class="tl-full tl-review" id="viewReview" hidden aria-label="Check the photo">
+        <div class="tl-review-img"><img id="rvImg" alt="The photo you took" /></div>
+        <div class="tl-review-panel">
+            <div class="container" style="max-width: 640px">
+                <div class="small mb-2" id="rvGps"></div>
+                <label class="visually-hidden" for="rvText">Note</label>
+                <textarea class="form-control mb-2" id="rvText" rows="2" maxlength="2000" placeholder="Add a note (optional)"></textarea>
+                <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-3" disabled>
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice note (coming soon)
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-lg flex-fill" id="discard">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#trash"></use></svg> Discard
+                    </button>
+                    <button type="button" class="btn btn-tl btn-lg flex-fill" id="send">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cloud-arrow-up"></use></svg> Send
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Big view of one photo from the list. -->
+    <div class="tl-full tl-viewer" id="viewer" hidden>
+        <img id="viewerImg" alt="" />
+        <button type="button" class="tl-round tl-viewer-close" id="viewerClose" aria-label="Close">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#x-lg"></use></svg>
+        </button>
+    </div>
+
+    <script src="/lib/exifr/lite.umd.js"></script>
+    <script src="/driver-app/capture.js?v=6b1"></script>
+</body>
+</html>

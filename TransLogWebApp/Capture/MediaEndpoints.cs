@@ -12,6 +12,7 @@ namespace TransLogWebApp.Capture;
 /// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
 /// <item><c>POST /api/driver/media</c> (upload key): one photo with its details. Sending the same item again is fine.</item>
 /// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
+/// <item><c>GET /api/driver/media/recent</c> (logged in as a driver): his own items of the last 7 days.</item>
 /// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview), for the office and the driver himself.</item>
 /// </list>
 /// </summary>
@@ -52,6 +53,46 @@ public static class MediaEndpoints
                 .ToListAsync();
             return Results.Json(new { have });
         }).AllowAnonymous();
+
+        // Part 6b1: the driver's own list (last 7 days), for the media list in the app.
+        app.MapGet("/api/driver/media/recent", async (HttpContext ctx, AppDbContext db) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (ctx.User.GetUserId() is not int userId || ctx.User.GetCompanyId() is not int companyId)
+                return Results.Unauthorized();
+
+            var since = DateTime.UtcNow.AddDays(-7);
+            var rows = await db.Media.AsNoTracking()
+                .Where(m => m.DriverId == userId && m.CompanyId == companyId && m.CapturedAt >= since)
+                .OrderByDescending(m => m.CapturedAt)
+                .Take(200)
+                .Select(m => new
+                {
+                    m.Id,
+                    m.ClientId,
+                    m.CapturedAt,
+                    HasThumb = m.ThumbPath != null,
+                    HasGps = m.CapturedLat != null,
+                    Vehicle = m.Vehicle != null ? m.Vehicle.RegistrationNo : null,
+                    Gallery = m.Source == MediaSource.Gallery,
+                    Text = m.ContextText,
+                })
+                .ToListAsync();
+
+            // Times leave as UTC with a "Z", so the phone reads them right.
+            var items = rows.Select(r => new
+            {
+                id = r.Id,
+                clientId = r.ClientId,
+                capturedAt = DateTime.SpecifyKind(r.CapturedAt, DateTimeKind.Utc),
+                hasThumb = r.HasThumb,
+                hasGps = r.HasGps,
+                vehicle = r.Vehicle,
+                gallery = r.Gallery,
+                text = r.Text,
+            });
+            return Results.Json(new { items });
+        }).RequireAuthorization(Policies.DriverMember);
 
         app.MapGet("/files/media/{id:long}", async (long id, HttpContext ctx, AppDbContext db, MediaStorage storage) =>
         {

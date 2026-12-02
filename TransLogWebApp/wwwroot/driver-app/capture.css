@@ -1,0 +1,68 @@
+/* Part 6b1: camera, review screen and media list (driver area, always dark). */
+
+/* Full-screen layers over the page. */
+.tl-full { position: fixed; inset: 0; z-index: 1050; background: #000; color: #fff; }
+.tl-full[hidden] { display: none; }
+body.tl-noscroll { overflow: hidden; }
+
+/* Round icon buttons on the camera. */
+.tl-round {
+    width: 3rem; height: 3rem; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, .45); color: #fff; border: 1px solid rgba(255, 255, 255, .25);
+    cursor: pointer; margin: 0;
+}
+.tl-round .bi { width: 1.3rem; height: 1.3rem; }
+.tl-round-lg { width: 3.5rem; height: 3.5rem; }
+.tl-round[aria-pressed="true"] { background: #FBBF24; color: #000; }
+
+/* Camera */
+.tl-cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.tl-cam-top, .tl-cam-bottom { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; padding: 1rem; }
+.tl-cam-top { top: 0; padding-top: max(1rem, env(safe-area-inset-top)); }
+.tl-cam-bottom { bottom: 0; padding: 1.25rem 2rem max(1.75rem, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .6)); }
+.tl-shutter {
+    width: 5rem; height: 5rem; border-radius: 50%;
+    background: #fff; border: .35rem solid rgba(255, 255, 255, .45); background-clip: padding-box;
+}
+.tl-shutter:active { transform: scale(.93); }
+.tl-shutter:disabled { opacity: .4; }
+.tl-cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.tl-cam-flash.on { opacity: .7; transition: none; }
+.tl-cam-msg { position: absolute; left: 1.5rem; right: 1.5rem; top: 35%; text-align: center; background: rgba(0, 0, 0, .7); border-radius: .75rem; padding: 1.25rem; }
+.tl-cam-msg[hidden], .tl-cam-busy[hidden] { display: none; }
+.tl-cam-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); }
+
+/* GPS badge: green = good fix, orange = rough or old fix, red = none. */
+.tl-gps { display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .75rem; border-radius: 2rem; font-size: .9rem; font-weight: 600; }
+.tl-gps .bi { width: 1rem; height: 1rem; }
+.tl-gps-green { background: #15803D; color: #fff; }
+.tl-gps-orange { background: #C2410C; color: #fff; }
+.tl-gps-red { background: #B91C1C; color: #fff; }
+.tl-gps-text-green { color: #4ADE80; }
+.tl-gps-text-orange { color: #FB923C; }
+.tl-gps-text-red { color: #F87171; }
+
+/* Review */
+.tl-review { display: flex; flex-direction: column; background: #0B1F3A; }
+.tl-review[hidden] { display: none; }
+.tl-review-img { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+.tl-review-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tl-review-panel { flex: 0 0 auto; padding: 1rem 0 max(1rem, env(safe-area-inset-bottom)); }
+
+/* List */
+.tl-mrow { display: flex; gap: .75rem; align-items: center; padding: .6rem; border: 1px solid var(--bs-border-color); border-radius: .75rem; background: var(--bs-body-bg); }
+.tl-mthumb { flex: 0 0 6rem; width: 6rem; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: .5rem; overflow: hidden; background: var(--bs-secondary-bg); }
+.tl-mthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tl-mtags { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .2rem; }
+.tl-mtag { font-size: .75rem; display: inline-flex; align-items: center; gap: .2rem; }
+.tl-mtag .bi { width: .8rem; height: .8rem; }
+.tl-mstatus { flex: 0 0 auto; text-align: right; font-size: .85rem; }
+.tl-mstatus .bi { width: 1rem; height: 1rem; }
+.tl-blocked-icon { width: 3rem; height: 3rem; color: #FB923C; }
+
+/* Big view */
+.tl-viewer { display: flex; align-items: center; justify-content: center; }
+.tl-viewer[hidden] { display: none; }
+.tl-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tl-viewer-close { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1rem; }

@@ -45,6 +45,19 @@
         txt.appendChild(sub);
         box.appendChild(txt);
         card.appendChild(box);
+
+        // Part 6b1: the camera needs a linked vehicle (decision B2).
+        var cam = $('cameraCard');
+        cam.textContent = '';
+        var ok = !!d.vehicle;
+        var cbox = el(ok ? 'a' : 'div', 'tl-card tl-bigbtn mb-3' + (ok ? ' tl-card-link needs-net' : ' opacity-50'));
+        if (ok) cbox.href = '/driver/capture';
+        cbox.innerHTML = '<svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg>';
+        var ctxt = el('span', '', 'Camera');
+        ctxt.appendChild(el('span', 'd-block small fw-normal text-body-secondary',
+            ok ? 'Photograph slips, the odometer, anything' : 'Link a vehicle first'));
+        cbox.appendChild(ctxt);
+        cam.appendChild(cbox);
     }
 
     function setOffline(off, hasData) {
