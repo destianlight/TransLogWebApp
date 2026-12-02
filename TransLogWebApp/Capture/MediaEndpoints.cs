@@ -206,7 +206,7 @@ public static class MediaEndpoints
             FilePath = isText ? null : baseName + ".jpg",
             ThumbPath = thumb is null ? null : baseName + "_t.jpg",
             ContentType = isText ? "text/plain" : "image/jpeg",
-            Bytes = isText ? System.Text.Encoding.UTF8.GetByteCount(text!) : photo!.Length,
+            Bytes = isText ? System.Text.Encoding.UTF8.GetByteCount(text ?? "") : photo!.Length,
             Width = size?.Width,
             Height = size?.Height,
             CapturedAt = capturedAt,
