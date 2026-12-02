@@ -1,7 +1,7 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v9'; // Part 6f1: new name so phones pick up the new queue.js and pages
+var SHELL = 'tl-shell-v10'; // Part 6f1a: new name so phones pick up the new queue.js (form upload of video pieces)
 var PHOTOS = 'tl-photos';
 
 // Part 6b2: the media queue (IndexedDB) and its sender, shared with the pages.
