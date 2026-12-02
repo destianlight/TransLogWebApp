@@ -10,7 +10,7 @@ namespace TransLogWebApp.Capture;
 /// the phone asks which pieces are here and sends only the missing ones.
 /// <list type="bullet">
 /// <item><c>GET /api/driver/media/chunks/{clientId}</c> (upload key): <c>{ received: [0, 1, …], done }</c>.</item>
-/// <item><c>POST /api/driver/media/chunks/{clientId}?index=n&amp;total=N</c> (upload key): one piece, raw bytes (POST, not PUT: IIS often blocks PUT).</item>
+/// <item><c>POST /api/driver/media/chunks/{clientId}?index=n&amp;total=N</c> (upload key): one piece as a form upload, field <c>part</c> (POST, not PUT: IIS often blocks PUT; form, not raw bytes: the web firewall blocks application/octet-stream).</item>
 /// </list>
 /// Pieces wait in <c>uploads/{driverId}/{clientId}/</c> under the files folder and are removed once the video is put together.
 /// </summary>
@@ -46,15 +46,31 @@ public static class VideoChunks
             if (await db.Media.AnyAsync(m => m.DriverId == owner.UserId && m.ClientId == clientId))
                 return Results.Json(new { ok = true, done = true });
 
-            // Read at most one byte more than allowed, to tell a piece that is too big.
+            // Part 6f1a: the piece comes as a form upload (field "part"). A raw application/octet-stream body is
+            // refused with 403 by the web firewall in front of the site, so the phone no longer sends it that way.
+            // A raw body is still read when one gets through.
             using var ms = new MemoryStream();
-            var buffer = new byte[81920];
-            int read;
-            while ((read = await ctx.Request.Body.ReadAsync(buffer)) > 0)
+            if (ctx.Request.HasFormContentType)
             {
-                ms.Write(buffer, 0, read);
-                if (ms.Length > MaxChunkBytes)
+                var form = await ctx.Request.ReadFormAsync();
+                if (form.Files.GetFile("part") is not { } upload)
+                    return Results.BadRequest(new { error = "The video piece is missing." });
+                if (upload.Length > MaxChunkBytes)
                     return Results.Json(new { error = "A video piece is too big." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                await using var s = upload.OpenReadStream();
+                await s.CopyToAsync(ms);
+            }
+            else
+            {
+                // Read at most one byte more than allowed, to tell a piece that is too big.
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await ctx.Request.Body.ReadAsync(buffer)) > 0)
+                {
+                    ms.Write(buffer, 0, read);
+                    if (ms.Length > MaxChunkBytes)
+                        return Results.Json(new { error = "A video piece is too big." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                }
             }
             if (ms.Length == 0)
                 return Results.BadRequest(new { error = "An empty video piece was sent." });
