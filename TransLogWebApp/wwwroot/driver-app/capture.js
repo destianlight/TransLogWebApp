@@ -160,6 +160,8 @@
 
     // ---- Camera ----
     var stream = null, track = null, imageCapture = null, starting = false, busy = false;
+    var facing = 'environment';   // back camera; the switch button turns to 'user' (selfie) and back
+    var caps = {}, cameraCount = 0;
     var video = $('camVideo');
 
     function camMessage(text) {
@@ -177,13 +179,17 @@
                 throw { name: 'NoCamera' };
             var s = await navigator.mediaDevices.getUserMedia({
                 audio: false,
-                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+                video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }
             });
             if (view !== 'viewCamera' || document.hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
             stream = s;
             track = s.getVideoTracks()[0];
             video.srcObject = s;
+            video.classList.toggle('tl-mirror', facing === 'user');
             await video.play().catch(function () { });
+            caps = {};
+            try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) { }
+            countCameras();
             imageCapture = null;
             if ('ImageCapture' in window) { try { imageCapture = new ImageCapture(track); } catch (e) { } }
             setupTorch();
@@ -200,16 +206,58 @@
 
     function stopCamera() {
         if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-        stream = null; track = null; imageCapture = null;
+        stream = null; track = null; imageCapture = null; caps = {};
         video.srcObject = null;
         $('torch').hidden = true;
         $('torch').setAttribute('aria-pressed', 'false');
     }
 
+    // Switch between back and selfie camera: the button shows only when the phone has more than one camera.
+    function countCameras() {
+        if (cameraCount || !navigator.mediaDevices.enumerateDevices) { $('switchCam').hidden = cameraCount < 2; return; }
+        navigator.mediaDevices.enumerateDevices().then(function (list) {
+            cameraCount = list.filter(function (d) { return d.kind === 'videoinput'; }).length;
+            $('switchCam').hidden = cameraCount < 2;
+        }).catch(function () { });
+    }
+    $('switchCam').addEventListener('click', function () {
+        if (starting || busy) return;
+        facing = facing === 'environment' ? 'user' : 'environment';
+        stopCamera();
+        startCamera();
+    });
+
+    // Tap to focus: a ring where the driver tapped, and focus (and light metering) sent there if the phone allows it.
+    $('camTap').addEventListener('click', function (e) {
+        if (!track || busy) return;
+        var ring = el('div', 'tl-ring');
+        ring.style.left = e.clientX + 'px';
+        ring.style.top = e.clientY + 'px';
+        $('viewCamera').appendChild(ring);
+        setTimeout(function () { ring.remove(); }, 1400);
+
+        // Where the tap falls on the picture (the preview is cropped to fill the screen).
+        var vw = video.videoWidth, vh = video.videoHeight, box = video.getBoundingClientRect();
+        if (!vw || !vh) return;
+        var sc = Math.max(box.width / vw, box.height / vh);
+        var ox = box.left + (box.width - vw * sc) / 2, oy = box.top + (box.height - vh * sc) / 2;
+        var x = (e.clientX - ox) / sc / vw, y = (e.clientY - oy) / sc / vh;
+        if (facing === 'user') x = 1 - x;   // the preview is a mirror
+        var c = { pointsOfInterest: [{ x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) }] };
+        var modes = caps.focusMode || [];
+        if (modes.indexOf('single-shot') >= 0) c.focusMode = 'single-shot';
+        else if (modes.indexOf('continuous') >= 0) c.focusMode = 'continuous';
+        var t = track;
+        t.applyConstraints({ advanced: [c] }).then(function () {
+            // After a single focus, go back to following the scene.
+            if (c.focusMode === 'single-shot' && modes.indexOf('continuous') >= 0) {
+                setTimeout(function () { if (track === t) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () { }); }, 4000);
+            }
+        }).catch(function () { });
+    });
+
     // Light (torch), only on phones that offer it.
     function setupTorch() {
-        var caps = {};
-        try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) { }
         $('torch').hidden = !caps.torch;
         $('torch').setAttribute('aria-pressed', 'false');
     }

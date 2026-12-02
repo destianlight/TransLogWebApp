@@ -11,9 +11,9 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6b2" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6b2" />
-    <link rel="stylesheet" href="/driver-app/capture.css?v=6b2" />
+    <link rel="stylesheet" href="/css/site.css?v=6b3" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6b3" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6b3" />
 </head>
 <body>
     <header class="tl-header">
@@ -82,6 +82,7 @@
     <!-- Camera: full screen. -->
     <section class="tl-full tl-cam" id="viewCamera" hidden aria-label="Camera">
         <video id="camVideo" playsinline muted autoplay></video>
+        <div class="tl-cam-tap" id="camTap" aria-hidden="true"></div>
         <div class="tl-cam-flash" id="camFlash"></div>
         <div class="tl-cam-top">
             <button type="button" class="tl-round" data-go="list" aria-label="Close camera">
@@ -90,9 +91,14 @@
             <span class="tl-gps tl-gps-red" id="gpsBadge">
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> <span id="gpsBadgeText">No GPS</span>
             </span>
-            <button type="button" class="tl-round" id="torch" aria-label="Light" aria-pressed="false" hidden>
-                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#lightning-charge-fill"></use></svg>
-            </button>
+            <span class="d-flex gap-2">
+                <button type="button" class="tl-round" id="torch" aria-label="Light" aria-pressed="false" hidden>
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#lightning-charge-fill"></use></svg>
+                </button>
+                <button type="button" class="tl-round" id="switchCam" aria-label="Switch camera (selfie)" hidden>
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-repeat"></use></svg>
+                </button>
+            </span>
         </div>
         <div class="tl-cam-msg" id="camMsg" hidden>
             <p id="camMsgText" class="mb-3"></p>
@@ -148,7 +154,7 @@
     </div>
 
     <script src="/lib/exifr/lite.umd.js"></script>
-    <script src="/driver-app/queue.js?v=6b2"></script>
-    <script src="/driver-app/capture.js?v=6b2"></script>
+    <script src="/driver-app/queue.js?v=6b3"></script>
+    <script src="/driver-app/capture.js?v=6b3"></script>
 </body>
 </html>

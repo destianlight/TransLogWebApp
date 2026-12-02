@@ -69,3 +69,13 @@ body.tl-noscroll { overflow: hidden; }
 .tl-viewer[hidden] { display: none; }
 .tl-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .tl-viewer-close { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1rem; }
+
+/* Part 6b3: selfie camera shown as a mirror (the saved photo is not mirrored), and tap to focus. */
+.tl-cam video.tl-mirror { transform: scaleX(-1); }
+.tl-cam-tap { position: absolute; inset: 0; }
+.tl-ring {
+    position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px;
+    border: 3px solid #FB923C; border-radius: 50%; pointer-events: none; animation: tl-ring 1.3s ease-out forwards;
+}
+.tl-ring::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #FB923C; }
+@keyframes tl-ring { 0% { transform: scale(1.5); opacity: 0; } 15% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
