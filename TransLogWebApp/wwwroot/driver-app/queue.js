@@ -1,0 +1,292 @@
+// Part 6b2: the phone's media queue (IndexedDB) and the sender.
+// Shared by the pages (window.TLQ) and the service worker (importScripts, for Background Sync).
+//
+// One record per photo, key clientId:
+//   state: 'waiting' (not on the server yet) | 'sent' | 'rejected' (the server said no; only Delete helps)
+//   photo (Blob, dropped once sent), thumb (Blob, kept 7 days for the offline list), key (upload key of the driver who took it)
+//   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
+//   savedAt (ms), serverId, noVehicle, sentAt (ISO), error
+(function (g) {
+    'use strict';
+
+    var DB_NAME = 'translog';
+    var DB_VERSION = 1;
+    var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
+    var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
+    var APP_VERSION = '6b2';
+
+    // ---- Database ----
+    var dbp = null;
+    function open() {
+        if (dbp) return dbp;
+        dbp = new Promise(function (resolve, reject) {
+            var r = indexedDB.open(DB_NAME, DB_VERSION);
+            r.onupgradeneeded = function () {
+                var d = r.result;
+                if (!d.objectStoreNames.contains('media')) d.createObjectStore('media', { keyPath: 'clientId' });
+                if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+            };
+            r.onsuccess = function () {
+                var d = r.result;
+                d.onversionchange = function () { d.close(); dbp = null; };
+                resolve(d);
+            };
+            r.onerror = function () { dbp = null; reject(r.error); };
+        });
+        return dbp;
+    }
+
+    // Runs fn(store) in one transaction; resolves with the last request's result once the transaction is done.
+    function tx(storeName, mode, fn) {
+        return open().then(function (d) {
+            return new Promise(function (resolve, reject) {
+                var t = d.transaction(storeName, mode);
+                var out;
+                var req = fn(t.objectStore(storeName));
+                if (req) req.onsuccess = function () { out = req.result; };
+                t.oncomplete = function () { resolve(out); };
+                t.onerror = t.onabort = function () { reject(t.error); };
+            });
+        });
+    }
+
+    function all() {
+        return tx('media', 'readonly', function (s) { return s.getAll(); }).then(function (l) { return l || []; });
+    }
+    function get(id) { return tx('media', 'readonly', function (s) { return s.get(id); }); }
+    function add(rec) { return tx('media', 'readwrite', function (s) { return s.put(rec); }).then(notify); }
+    function remove(id) { return tx('media', 'readwrite', function (s) { return s.delete(id); }).then(notify); }
+    function update(id, patch, quiet) {
+        return open().then(function (d) {
+            return new Promise(function (resolve, reject) {
+                var t = d.transaction('media', 'readwrite');
+                var s = t.objectStore('media');
+                var r = s.get(id);
+                r.onsuccess = function () {
+                    if (!r.result) return;
+                    var x = r.result;
+                    for (var k in patch) x[k] = patch[k];
+                    s.put(x);
+                };
+                t.oncomplete = function () { if (!quiet) notify(); resolve(); };
+                t.onerror = t.onabort = function () { reject(t.error); };
+            });
+        });
+    }
+    function kvGet(k) { return tx('kv', 'readonly', function (s) { return s.get(k); }); }
+    function kvSet(k, v) {
+        return tx('kv', 'readwrite', function (s) { return v == null ? s.delete(k) : s.put(v, k); });
+    }
+
+    // ---- Change notices: this page (listeners) and other pages / the service worker (BroadcastChannel) ----
+    var listeners = [];
+    var sending = null;     // clientId being uploaded right now (by this page or worker)
+    var bc = null;
+    try { bc = new BroadcastChannel('tl-queue'); } catch (e) { }
+    function fire(msg) { listeners.forEach(function (f) { try { f(msg); } catch (e) { } }); }
+    function notify() {
+        var msg = { type: 'changed', sending: sending };
+        fire(msg);
+        if (bc) try { bc.postMessage(msg); } catch (e) { }
+    }
+    if (bc) bc.onmessage = function (e) { fire(e.data || {}); };
+    function onChange(f) { listeners.push(f); }
+
+    // ---- Upload key (per phone and driver; works without the login cookie for 90 days) ----
+    // Stored as { key, userId }.
+    async function currentKey() {
+        var k = await kvGet('uploadKey');
+        return k && k.key ? k : null;
+    }
+
+    // Asks the server for a new key with the login cookie. Null = not logged in. Throws when offline.
+    async function freshKey() {
+        var r = await fetch('/api/driver/upload-key', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-App-Version': APP_VERSION }
+        });
+        if (r.status === 401 || r.status === 404) return null;
+        if (!r.ok) throw new Error('server ' + r.status);
+        var body = await r.json();
+        var old = await currentKey();
+        var k = { key: body.key, userId: body.userId };
+        await kvSet('uploadKey', k);
+        // Waiting items of the same driver move to the new key.
+        if (old && old.userId === k.userId) {
+            var list = await all();
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].state === 'waiting' && list[i].key === old.key) await update(list[i].clientId, { key: k.key }, true);
+            }
+        }
+        return k;
+    }
+
+    // Pages call this with the logged-in driver: a key of another driver is dropped (his waiting items keep their own key).
+    async function checkOwner(userId) {
+        if (!userId) return;
+        var k = await currentKey();
+        if (k && k.userId && k.userId !== userId) await kvSet('uploadKey', null);
+        // Part 6b1 kept the key in localStorage: move it over once.
+        try {
+            var old = g.localStorage && g.localStorage.getItem('tl.uploadKey');
+            if (old) {
+                g.localStorage.removeItem('tl.uploadKey');
+                if (!(await currentKey())) await kvSet('uploadKey', { key: old, userId: userId });
+            }
+        } catch (e) { }
+    }
+
+    // The key a new item is saved with (may be null offline before the first key: it is filled in when sending).
+    async function keyForNewItem() {
+        var k = await currentKey();
+        return k ? k.key : null;
+    }
+
+    // ---- Sending ----
+    function form(r) {
+        var f = new FormData();
+        f.append('clientId', r.clientId);
+        f.append('source', r.source);
+        f.append('capturedAt', r.capturedAt);
+        f.append('appVersion', APP_VERSION);
+        if (r.text) f.append('text', r.text);
+        var p = r.gps;
+        if (p) {
+            f.append('lat', p.lat);
+            f.append('lng', p.lng);
+            f.append('accuracy', p.accuracy);
+            if (p.altitude != null) f.append('altitude', p.altitude);
+            if (p.altitudeAccuracy != null) f.append('altitudeAccuracy', p.altitudeAccuracy);
+            if (p.heading != null) f.append('heading', p.heading);
+            if (p.speed != null) f.append('speed', p.speed);
+            f.append('gpsAt', p.at);
+        }
+        var x = r.exif;
+        if (x) {
+            if (x.time) f.append('exifTime', x.time);
+            if (x.lat != null && x.lng != null) { f.append('exifLat', x.lat); f.append('exifLng', x.lng); }
+        }
+        f.append('file', r.photo, 'photo.jpg');
+        if (r.thumb) f.append('thumb', r.thumb, 'thumb.jpg');
+        return f;
+    }
+
+    function post(key, r) {
+        return fetch('/api/driver/media', { method: 'POST', headers: { 'X-Upload-Key': key }, body: form(r) });
+    }
+
+    // One item. Returns { ok, id, noVehicle } | { rejected, error } | { needLogin } | { later, error }. Throws when offline.
+    async function sendOne(r) {
+        var key = r.key;
+        if (!key) {
+            var cur = await currentKey() || await freshKey();
+            if (!cur) return { needLogin: true };
+            key = cur.key;
+            await update(r.clientId, { key: key }, true);
+        }
+        var res = await post(key, r);
+        if (res.status === 401) {
+            // Expired or unknown key. Only renew it when it is this driver's current key, never with another login.
+            var now = await currentKey();
+            if (now && now.key !== key) return { rejected: true, error: 'The upload key of this photo is no longer valid.' };
+            var nk = await freshKey();
+            if (!nk) return { needLogin: true };
+            res = await post(nk.key, r);
+            if (res.status === 401) return { needLogin: true };
+        }
+        var body = await res.json().catch(function () { return {}; });
+        if (res.ok) return { ok: true, id: body.id, noVehicle: !body.duplicate && !body.vehicle };
+        if (res.status === 400 || res.status === 413 || res.status === 415)
+            return { rejected: true, error: body.error || 'The server did not accept this photo (' + res.status + ').' };
+        return { later: true, error: 'Server problem (' + res.status + '). It will try again.' };
+    }
+
+    async function cleanup() {
+        var limit = Date.now() - KEEP_DAYS * 86400000;
+        var list = await all();
+        for (var i = 0; i < list.length; i++) {
+            var r = list[i];
+            if (r.state === 'sent' && Date.parse(r.capturedAt) < limit) {
+                await tx('media', 'readwrite', function (s) { return s.delete(r.clientId); });
+            }
+        }
+    }
+
+    async function run() {
+        var out = { sent: 0, left: 0, offline: false, needLogin: false, error: null };
+        await cleanup();
+        var list = (await all())
+            .filter(function (r) { return r.state === 'waiting'; })
+            .sort(function (a, b) { return a.capturedAt < b.capturedAt ? -1 : 1; });
+        for (var i = 0; i < list.length; i++) {
+            var r = list[i];
+            // Still waiting for its position on the review screen (the page may close: then it goes without).
+            if (r.gpsPending && Date.now() - r.savedAt < GPS_GRACE_MS) { out.left++; continue; }
+            r = await get(r.clientId);   // fresh copy (the position may have arrived)
+            if (!r || r.state !== 'waiting') continue;
+            sending = r.clientId;
+            notify();
+            var res;
+            try {
+                res = await sendOne(r);
+            } catch (e) {
+                out.offline = true;
+                out.left += list.length - i;
+                break;
+            } finally {
+                sending = null;
+            }
+            if (res.ok) {
+                await update(r.clientId, {
+                    state: 'sent', photo: null, serverId: res.id, noVehicle: res.noVehicle,
+                    sentAt: new Date().toISOString(), error: null, gpsPending: false
+                }, true);
+                out.sent++;
+            } else if (res.rejected) {
+                await update(r.clientId, { state: 'rejected', error: res.error }, true);
+            } else {
+                if (res.needLogin) out.needLogin = true;
+                out.error = res.error || null;
+                out.left += list.length - i;
+                break;
+            }
+        }
+        await kvSet('lastRun', { at: Date.now(), offline: out.offline, needLogin: out.needLogin, error: out.error });
+        notify();
+        return out;
+    }
+
+    // Only one sender at a time across pages and the service worker.
+    var running = null;
+    function sendAll() {
+        if (running) return running;
+        var locks = g.navigator && g.navigator.locks;
+        var p = locks ? locks.request('tl-send', { ifAvailable: true }, function (lock) {
+            return lock ? run() : { busy: true };
+        }) : run();
+        running = Promise.resolve(p).then(function (r) { running = null; return r; }, function (e) { running = null; throw e; });
+        return running;
+    }
+
+    // Asks the service worker to send when the phone has signal again, also after the app is closed (Android Chrome).
+    function requestSync() {
+        if (!g.navigator || !g.navigator.serviceWorker) return;
+        g.navigator.serviceWorker.ready.then(function (reg) {
+            if (reg.sync) return reg.sync.register('tl-send');
+        }).catch(function () { });
+    }
+
+    async function countWaiting() {
+        var list = await all();
+        return list.filter(function (r) { return r.state === 'waiting'; }).length;
+    }
+
+    g.TLQ = {
+        APP_VERSION: APP_VERSION,
+        all: all, get: get, add: add, update: update, remove: remove,
+        kvGet: kvGet, onChange: onChange, sending: function () { return sending; },
+        checkOwner: checkOwner, keyForNewItem: keyForNewItem,
+        sendAll: sendAll, requestSync: requestSync, countWaiting: countWaiting
+    };
+})(self);

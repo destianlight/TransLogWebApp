@@ -57,6 +57,7 @@ public static class DriverAppEndpoints
 
             return Results.Json(new
             {
+                id = userId,
                 name,
                 initials = Avatars.Initials(name),
                 company = context.User.GetCompanyName(),

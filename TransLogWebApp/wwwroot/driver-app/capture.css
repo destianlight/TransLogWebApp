@@ -1,4 +1,7 @@
-/* Part 6b1: camera, review screen and media list (driver area, always dark). */
+/* Part 6b1/6b2: camera, review screen and media list (driver area, always dark). */
+
+/* Bootstrap's d-flex wins over the hidden attribute: make hidden always hide. */
+[hidden] { display: none !important; }
 
 /* Full-screen layers over the page. */
 .tl-full { position: fixed; inset: 0; z-index: 1050; background: #000; color: #fff; }

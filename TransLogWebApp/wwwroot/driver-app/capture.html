@@ -11,9 +11,9 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6b1" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6b1" />
-    <link rel="stylesheet" href="/driver-app/capture.css?v=6b1" />
+    <link rel="stylesheet" href="/css/site.css?v=6b2" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6b2" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6b2" />
 </head>
 <body>
     <header class="tl-header">
@@ -65,7 +65,16 @@
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg> Another photo
             </button>
         </div>
-        <p class="small text-warning" id="listNote" hidden></p>
+        <div class="tl-card d-flex align-items-center justify-content-between gap-2 mb-3 py-2" id="waitingBar" hidden>
+            <span class="text-warning fw-semibold">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> <span id="waitingText"></span>
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="sendNow">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cloud-arrow-up"></use></svg> Send now
+            </button>
+        </div>
+        <p class="small text-warning mb-2" id="listNote" hidden></p>
+        <p class="mb-3" id="loginLink" hidden><a class="btn btn-tl btn-sm" href="/driver/login?ReturnUrl=%2Fdriver%2Fcapture%3Fview%3Dlist">Log in</a></p>
         <div id="list" class="d-grid gap-2"></div>
         <p class="text-secondary" id="listEmpty" hidden>No photos in the last 7 days.</p>
     </main>
@@ -112,6 +121,7 @@
         <div class="tl-review-panel">
             <div class="container" style="max-width: 640px">
                 <div class="small mb-2" id="rvGps"></div>
+                <div class="small text-danger mb-2" id="rvError" hidden></div>
                 <label class="visually-hidden" for="rvText">Note</label>
                 <textarea class="form-control mb-2" id="rvText" rows="2" maxlength="2000" placeholder="Add a note (optional)"></textarea>
                 <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-3" disabled>
@@ -138,6 +148,7 @@
     </div>
 
     <script src="/lib/exifr/lite.umd.js"></script>
-    <script src="/driver-app/capture.js?v=6b1"></script>
+    <script src="/driver-app/queue.js?v=6b2"></script>
+    <script src="/driver-app/capture.js?v=6b2"></script>
 </body>
 </html>

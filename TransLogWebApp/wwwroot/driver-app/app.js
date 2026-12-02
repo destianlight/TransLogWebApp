@@ -50,15 +50,37 @@
         var cam = $('cameraCard');
         cam.textContent = '';
         var ok = !!d.vehicle;
-        var cbox = el(ok ? 'a' : 'div', 'tl-card tl-bigbtn mb-3' + (ok ? ' tl-card-link needs-net' : ' opacity-50'));
+        // Part 6b2: works offline (no "needs internet"), shows how many photos still wait on the phone.
+        var cbox = el(ok ? 'a' : 'div', 'tl-card tl-bigbtn mb-3' + (ok ? ' tl-card-link' : ' opacity-50'));
         if (ok) cbox.href = '/driver/capture';
         cbox.innerHTML = '<svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg>';
-        var ctxt = el('span', '', 'Camera');
+        var ctxt = el('span', 'flex-grow-1', 'Camera');
         ctxt.appendChild(el('span', 'd-block small fw-normal text-body-secondary',
             ok ? 'Photograph slips, the odometer, anything' : 'Link a vehicle first'));
         cbox.appendChild(ctxt);
+        var wb = el('span', 'badge rounded-pill text-bg-warning ms-auto', '');
+        wb.id = 'waitingBadge';
+        wb.hidden = true;
+        cbox.appendChild(wb);
         cam.appendChild(cbox);
+        showWaiting();
     }
+
+    // How many photos still wait on this phone (badge on the Camera tile).
+    function showWaiting() {
+        if (!window.TLQ) return;
+        TLQ.countWaiting().then(function (n) {
+            var b = $('waitingBadge');
+            if (!b) return;
+            b.textContent = n + ' waiting';
+            b.hidden = n === 0;
+        }).catch(function () { });
+    }
+    function sendWaiting() {
+        if (!window.TLQ) return;
+        TLQ.sendAll().catch(function () { }).then(showWaiting);
+    }
+    if (window.TLQ) TLQ.onChange(showWaiting);
 
     function setOffline(off, hasData) {
         $('offline').hidden = !off;
@@ -87,6 +109,7 @@
             return r.json();
         }).then(function (d) {
             if (!d) return;
+            if (window.TLQ) TLQ.checkOwner(d.id).catch(function () { });
             save(d);
             render(d);
             setNote('');
@@ -98,7 +121,8 @@
         });
     }
     refresh();
-    window.addEventListener('online', refresh);
+    sendWaiting();
+    window.addEventListener('online', function () { refresh(); sendWaiting(); });
     window.addEventListener('offline', function () { setOffline(true, !!load()); });
 
     // Pages that need the server say so instead of showing a browser error.

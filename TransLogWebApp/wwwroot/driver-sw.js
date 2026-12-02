@@ -1,8 +1,20 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v4'; // Part 6b1: new name so phones drop the old saved files
+var SHELL = 'tl-shell-v5'; // Part 6b2: new name so phones drop the old saved files
 var PHOTOS = 'tl-photos';
+
+// Part 6b2: the media queue (IndexedDB) and its sender, shared with the pages.
+importScripts('/driver-app/queue.js');
+
+// Background Sync (Android Chrome): send waiting photos when the phone has signal again, also with the app closed.
+// A throw tells the phone to try again later.
+self.addEventListener('sync', function (event) {
+    if (event.tag !== 'tl-send') return;
+    event.waitUntil(self.TLQ.sendAll().then(function (r) {
+        if (r && (r.offline || (r.left > 0 && !r.needLogin))) throw new Error('try again later');
+    }));
+});
 var SLOW_MS = 3000;
 var PRECACHE = [
     '/driver',
@@ -11,6 +23,7 @@ var PRECACHE = [
     '/driver/capture',
     '/driver-app/capture.css',
     '/driver-app/capture.js',
+    '/driver-app/queue.js',
     '/lib/exifr/lite.umd.js',
     '/css/site.css',
     '/lib/bootstrap/dist/css/bootstrap.min.css',

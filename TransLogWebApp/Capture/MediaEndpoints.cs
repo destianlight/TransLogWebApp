@@ -33,7 +33,8 @@ public static class MediaEndpoints
             var appVersion = ctx.Request.Headers["X-App-Version"].ToString();
             var device = string.Join(" | ", new[] { model, appVersion, ctx.Request.Headers.UserAgent.ToString() }.Where(s => s.Length > 0));
             var (key, expiresAt) = await keys.IssueAsync(userId, companyId, device);
-            return Results.Json(new { key, expiresAt });
+            // Part 6b2: the phone keeps the user id with the key, so a key never sends another driver's photos.
+            return Results.Json(new { key, expiresAt, userId });
         }).RequireAuthorization(Policies.DriverMember);
 
         // The key is checked inside (no login cookie needed). IIS allows about 28 MB per request, enough for one photo.

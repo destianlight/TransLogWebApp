@@ -1,20 +1,20 @@
-// Part 6b1: in-app camera + GPS, review screen, media list. Sends straight to the server while online.
-// The offline queue (IndexedDB, waiting list) comes in 6b2: for now an unsent photo lives only while this page is open.
+// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue.
+// Every photo is saved on the phone (queue.js, IndexedDB) the moment the driver taps Send, then sent when there is
+// signal: by this page (on open, when signal returns, every 30 s) and by the service worker (Background Sync).
 (function () {
     'use strict';
 
     // ---- Settings (one place, until the global/company setting exists) ----
-    var APP_VERSION = '6b1';
     var PHOTO_MAX = 2048;   // long side in pixels
     var PHOTO_Q = 0.8;      // JPEG quality
     var THUMB_MAX = 480;
     var THUMB_Q = 0.75;
     var GPS_FRESH_MS = 30000;   // a fix younger than this is used at once
     var GPS_GOOD_M = 30;        // accuracy for a green badge
-    var GPS_WAIT_MS = 10000;    // no fresh fix at the shutter: wait this long on the review screen
+    var GPS_WAIT_MS = 10000;    // no fresh fix at the shutter: wait this long
+    var SEND_EVERY_MS = 30000;
 
     var ME_KEY = 'tl.driver.me';
-    var KEY_KEY = 'tl.uploadKey';
     var $ = function (id) { return document.getElementById(id); };
 
     // ---- Small helpers ----
@@ -70,12 +70,14 @@
         return fetch('/api/driver/me', {
             credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' }
         }).then(function (r) {
-            if (r.status === 401 || r.status === 404) { toLogin(); return null; }
+            if (r.status === 401 || r.status === 404) { loggedOut = true; renderNote(); return null; }
             return r.ok ? r.json() : null;
         }).then(function (d) {
             if (!d) return;
+            loggedOut = false;
             me = d;
             try { localStorage.setItem(ME_KEY, JSON.stringify(d)); } catch (e) { }
+            TLQ.checkOwner(d.id).catch(function () { });
             applyVehicle();
         }).catch(function () { });
     }
@@ -88,7 +90,7 @@
         VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
         document.body.classList.toggle('tl-noscroll', id === 'viewCamera' || id === 'viewReview');
         if (id === 'viewCamera') startCamera(); else stopCamera();
-        if (id === 'viewList') loadList();
+        if (id === 'viewList') { render(); loadList(); }
     }
     function openCamera() { show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
 
@@ -133,12 +135,23 @@
             }, ms);
         });
     }
-    function gpsColour(p) {
-        if (!p) return 'red';
-        return p.coords.accuracy <= GPS_GOOD_M ? 'green' : 'orange';
+    // A position as plain data (the phone's own object cannot be stored).
+    function plain(p) {
+        if (!p) return null;
+        var c = p.coords;
+        return {
+            lat: c.latitude, lng: c.longitude, accuracy: c.accuracy,
+            altitude: num(c.altitude), altitudeAccuracy: num(c.altitudeAccuracy),
+            heading: num(c.heading), speed: num(c.speed),
+            at: new Date(p.timestamp).toISOString()
+        };
+    }
+    function gpsColour(accuracy) {
+        if (accuracy == null) return 'red';
+        return accuracy <= GPS_GOOD_M ? 'green' : 'orange';
     }
     function badge() {
-        var f = freshFix(), c = gpsColour(f);
+        var f = freshFix(), c = gpsColour(f ? f.coords.accuracy : null);
         if (f && Date.now() - f.timestamp > 15000) c = 'orange'; // getting old
         $('gpsBadge').className = 'tl-gps tl-gps-' + c;
         $('gpsBadgeText').textContent = f ? 'GPS ±' + Math.round(f.coords.accuracy) + ' m' : (gpsError ? 'GPS blocked' : 'No GPS');
@@ -252,10 +265,9 @@
             if (bmp.close) bmp.close();
         }
         return {
-            clientId: uuid(), source: source, capturedAt: capturedAt, gps: gps, exif: exif,
-            photo: photo, photoUrl: URL.createObjectURL(photo),
-            thumb: thumb, thumbUrl: URL.createObjectURL(thumb),
-            text: '', state: 'review', gpsReady: null, waitingGps: false, error: null
+            clientId: uuid(), source: source, capturedAt: capturedAt.toISOString(),
+            gps: plain(gps), exif: exif, photo: photo, thumb: thumb,
+            photoUrl: URL.createObjectURL(photo)
         };
     }
 
@@ -325,6 +337,8 @@
         current = item;
         $('rvImg').src = item.photoUrl;
         $('rvText').value = '';
+        $('rvError').hidden = true;
+        $('send').disabled = false;
         show('viewReview');
         // The phone's Back button on the review screen discards and returns to the camera.
         history.pushState({ tl: 'review' }, '');
@@ -332,15 +346,19 @@
         reviewGps();
     }
 
-    // Decision G1: no fresh fix at the shutter, so wait up to 10 s here (the driver can type meanwhile).
+    // Decision G1: no fresh fix at the shutter, so wait up to 10 s (the driver can type, or even send, meanwhile).
     function waitForGps(item) {
         item.waitingGps = true;
         item.gpsUntil = Date.now() + GPS_WAIT_MS;
-        item.gpsReady = nextFix(GPS_WAIT_MS).then(function (p) {
-            if (p) item.gps = p;
+        nextFix(GPS_WAIT_MS).then(function (p) {
             item.waitingGps = false;
+            if (p) item.gps = plain(p);
             reviewGps();
-            render();
+            if (item.saved) {
+                // Already sent to the queue: add the position (or give up waiting) and let it go.
+                TLQ.update(item.clientId, { gps: item.gps, gpsPending: false })
+                    .then(sendNow).catch(function () { });
+            }
         });
         clearInterval(gpsTimer);
         gpsTimer = setInterval(function () {
@@ -353,8 +371,8 @@
         var item = current, box = $('rvGps');
         if (!item) return;
         if (item.gps) {
-            box.className = 'small mb-2 tl-gps-text-' + gpsColour(item.gps);
-            box.innerHTML = icon('geo-alt-fill') + ' Position found (±' + Math.round(item.gps.coords.accuracy) + ' m)';
+            box.className = 'small mb-2 tl-gps-text-' + gpsColour(item.gps.accuracy);
+            box.innerHTML = icon('geo-alt-fill') + ' Position found (±' + Math.round(item.gps.accuracy) + ' m)';
         } else if (item.waitingGps) {
             var left = Math.max(0, Math.ceil((item.gpsUntil - Date.now()) / 1000));
             box.className = 'small mb-2 tl-gps-text-orange';
@@ -377,173 +395,168 @@
     $('discard').addEventListener('click', function () {
         if (!current) return;
         URL.revokeObjectURL(current.photoUrl);
-        URL.revokeObjectURL(current.thumbUrl);
         leaveReview();
         openCamera();
     });
 
-    $('send').addEventListener('click', function () {
+    $('send').addEventListener('click', async function () {
         if (!current) return;
         var item = current;
-        item.text = $('rvText').value.trim();
+        $('send').disabled = true;
+        var rec = {
+            clientId: item.clientId,
+            state: 'waiting',
+            source: item.source,
+            capturedAt: item.capturedAt,
+            text: $('rvText').value.trim() || null,
+            gps: item.gps,
+            gpsPending: !!item.waitingGps,
+            exif: item.exif,
+            photo: item.photo,
+            thumb: item.thumb,
+            savedAt: Date.now(),
+            key: null
+        };
+        try {
+            rec.key = await TLQ.keyForNewItem();
+            await TLQ.add(rec);   // on the phone now: safe whatever happens next
+        } catch (e) {
+            $('send').disabled = false;
+            $('rvError').textContent = 'The photo could not be saved on the phone. Is the phone storage full?';
+            $('rvError').hidden = false;
+            return;
+        }
+        item.saved = true;      // a position that is still coming is added to the saved item
+        askPersist();
         URL.revokeObjectURL(item.photoUrl);
-        item.photoUrl = null;
-        items.unshift(item);
         leaveReview();
         show('viewList');      // decision K2: straight to the list, the item shows its own state
-        queue(item);
+        sendNow();
+        TLQ.requestSync();
     });
 
     window.addEventListener('popstate', function () {
         if (ignorePop) { ignorePop = false; return; }
         if (view === 'viewReview' && current) {
             URL.revokeObjectURL(current.photoUrl);
-            URL.revokeObjectURL(current.thumbUrl);
             current = null;
             clearInterval(gpsTimer);
             openCamera();
         }
     });
 
-    // ---- Sending (one at a time) ----
-    var items = [];          // what this visit took, newest first
-    var chain = Promise.resolve();
-
-    async function getKey(fresh) {
-        var k = null;
-        try { k = localStorage.getItem(KEY_KEY); } catch (e) { }
-        if (k && !fresh) return k;
-        var r = await fetch('/api/driver/upload-key', {
-            method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-App-Version': APP_VERSION },
-            credentials: 'same-origin'
-        });
-        if (r.status === 401 || r.status === 404) throw new Error('Log in again to send.');
-        if (!r.ok) throw new Error('Could not get an upload key (' + r.status + ').');
-        k = (await r.json()).key;
-        try { localStorage.setItem(KEY_KEY, k); } catch (e) { }
-        return k;
-    }
-
-    function form(item) {
-        var f = new FormData();
-        f.append('clientId', item.clientId);
-        f.append('source', item.source);
-        f.append('capturedAt', item.capturedAt.toISOString());
-        f.append('appVersion', APP_VERSION);
-        if (item.text) f.append('text', item.text);
-        var p = item.gps;
-        if (p) {
-            var c = p.coords;
-            f.append('lat', c.latitude);
-            f.append('lng', c.longitude);
-            f.append('accuracy', c.accuracy);
-            if (c.altitude != null) f.append('altitude', c.altitude);
-            if (c.altitudeAccuracy != null) f.append('altitudeAccuracy', c.altitudeAccuracy);
-            if (c.heading != null && !isNaN(c.heading)) f.append('heading', c.heading);
-            if (c.speed != null && !isNaN(c.speed)) f.append('speed', c.speed);
-            f.append('gpsAt', new Date(p.timestamp).toISOString());
-        }
-        if (item.exif) {
-            if (item.exif.time) f.append('exifTime', item.exif.time);
-            if (item.exif.lat != null && item.exif.lng != null) {
-                f.append('exifLat', item.exif.lat);
-                f.append('exifLng', item.exif.lng);
-            }
-        }
-        f.append('file', item.photo, 'photo.jpg');
-        f.append('thumb', item.thumb, 'thumb.jpg');
-        return f;
-    }
-
-    function post(key, item) {
-        return fetch('/api/driver/media', { method: 'POST', headers: { 'X-Upload-Key': key }, body: form(item) });
-    }
-
-    async function upload(item) {
-        try {
-            if (item.gpsReady) await item.gpsReady;
-            item.state = 'sending';
-            render();
-            var key = await getKey(false);
-            var r = await post(key, item);
-            if (r.status === 401) {
-                // Key unknown or expired: get a new one and try once more.
-                key = await getKey(true);
-                r = await post(key, item);
-            }
-            var body = await r.json().catch(function () { return {}; });
-            if (!r.ok) throw new Error(body.error || ('Sending failed (' + r.status + ').'));
-            item.state = 'sent';
-            item.id = body.id;
-            item.noVehicle = !body.duplicate && !body.vehicle;
-            item.photo = null;   // the server has it now
-        } catch (e) {
-            item.state = 'failed';
-            item.error = !navigator.onLine || e instanceof TypeError ? 'No connection. Tap Retry when you have signal.'
-                : (e.message || 'Sending failed.');
-        }
-        render();
-    }
-
-    function queue(item) {
-        item.state = item.waitingGps ? 'gps' : 'queued';
-        item.error = null;
-        render();
-        chain = chain.then(function () { return upload(item); });
-    }
-
-    // Unsent photos are lost when the page closes (until 6b2): warn first.
+    // Only a photo still on the review screen (not saved yet) is lost when the page closes.
     window.addEventListener('beforeunload', function (e) {
-        var open = current || items.some(function (i) { return i.state !== 'sent'; });
-        if (open) { e.preventDefault(); e.returnValue = ''; }
+        if (current) { e.preventDefault(); e.returnValue = ''; }
     });
 
-    // ---- The list ----
-    var serverRows = [];
+    // Decision B1: ask Android to keep our storage when space runs low (no question is shown to the driver).
+    var persistAsked = false;
+    function askPersist() {
+        if (persistAsked || !navigator.storage || !navigator.storage.persist) return;
+        persistAsked = true;
+        navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () { });
+    }
+
+    // ---- Sending (the work is in queue.js) ----
+    var lastRun = null, loggedOut = false, sendingId = null;
+
+    function sendNow() {
+        return TLQ.sendAll().then(function (r) {
+            if (r && !r.busy) lastRun = r;
+            renderNote();
+        }).catch(function () { });
+    }
+
+    TLQ.onChange(function (msg) {
+        if (msg && 'sending' in msg) sendingId = msg.sending;
+        if (view === 'viewList') render();
+    });
+
+    window.addEventListener('online', function () { sendNow(); refreshMe(); if (view === 'viewList') loadList(); });
+    window.addEventListener('offline', renderNote);
+    setInterval(function () { if (!document.hidden) sendNow(); }, SEND_EVERY_MS);
+
+    $('sendNow').addEventListener('click', function () { sendNow(); });
+
+    function renderNote() {
+        var n = $('listNote'), parts = [];
+        if (!navigator.onLine) parts.push('You are offline. Photos wait on this phone and send by themselves when you have signal.');
+        else if (lastRun && lastRun.needLogin || loggedOut) parts.push('Log in again so waiting photos can be sent.');
+        else if (lastRun && lastRun.error) parts.push(lastRun.error);
+        if (listOffline && navigator.onLine) parts.push('Could not load the list from the server: showing what is on this phone.');
+        n.textContent = parts.join(' ');
+        n.hidden = parts.length === 0;
+        $('loginLink').hidden = !(navigator.onLine && (loggedOut || (lastRun && lastRun.needLogin)));
+    }
+
+    // ---- The list: this phone's queue plus the server's last 7 days ----
+    var serverRows = [], listOffline = false;
+    var thumbUrls = {};     // clientId -> object URL of the thumbnail on the phone
 
     function loadList() {
+        if (!navigator.onLine) { listOffline = false; renderNote(); return; }
         fetch('/api/driver/media/recent', {
             credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' }
         }).then(function (r) {
-            if (r.status === 401 || r.status === 404) { toLogin(); return null; }
+            if (r.status === 401 || r.status === 404) { loggedOut = true; return null; }
             if (!r.ok) throw new Error();
             return r.json();
         }).then(function (d) {
-            if (!d) return;
-            serverRows = d.items || [];
-            $('listNote').hidden = true;
+            listOffline = false;
+            if (d) { loggedOut = false; serverRows = d.items || []; }
+            renderNote();
             render();
         }).catch(function () {
-            $('listNote').textContent = 'No connection: only photos from this visit are shown.';
-            $('listNote').hidden = false;
+            listOffline = true;
+            renderNote();
             render();
         });
     }
 
-    function render() {
-        var mine = {};
-        items.forEach(function (i) { mine[i.clientId] = true; });
-        var rows = items.map(function (i) {
-            return {
-                local: i, time: i.capturedAt, thumb: i.thumbUrl, text: i.text,
-                hasGps: !!i.gps || i.waitingGps, noVehicle: !!i.noVehicle, gallery: i.source === 'gallery'
-            };
-        });
-        serverRows.forEach(function (s) {
-            if (mine[s.clientId]) return;
-            rows.push({
-                id: s.id, time: new Date(s.capturedAt),
-                thumb: '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
-                text: s.text, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
+    var renderBusy = false, renderAgain = false;
+    async function render() {
+        if (renderBusy) { renderAgain = true; return; }
+        renderBusy = true;
+        try {
+            var local = await TLQ.all();
+            var mine = {}, rows = [], waiting = 0;
+            local.forEach(function (r) {
+                mine[r.clientId] = true;
+                if (r.state === 'waiting') waiting++;
+                if (!thumbUrls[r.clientId] && r.thumb) thumbUrls[r.clientId] = URL.createObjectURL(r.thumb);
+                rows.push({
+                    rec: r, time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text,
+                    hasGps: !!r.gps || r.gpsPending, noVehicle: !!r.noVehicle, gallery: r.source === 'gallery'
+                });
             });
-        });
-        rows.sort(function (a, b) { return b.time - a.time; });
+            // Thumbnails of items no longer on the phone.
+            Object.keys(thumbUrls).forEach(function (id) {
+                if (!mine[id]) { URL.revokeObjectURL(thumbUrls[id]); delete thumbUrls[id]; }
+            });
+            serverRows.forEach(function (s) {
+                if (mine[s.clientId]) return;
+                rows.push({
+                    id: s.id, time: new Date(s.capturedAt),
+                    thumb: '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
+                    text: s.text, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
+                });
+            });
+            rows.sort(function (a, b) { return b.time - a.time; });
 
-        var list = $('list');
-        list.textContent = '';
-        $('listEmpty').hidden = rows.length > 0;
-        rows.forEach(function (r) { list.appendChild(row(r)); });
+            $('waitingBar').hidden = waiting === 0;
+            $('waitingText').textContent = waiting === 1 ? '1 photo waiting to send' : waiting + ' photos waiting to send';
+
+            var list = $('list');
+            list.textContent = '';
+            $('listEmpty').hidden = rows.length > 0;
+            rows.forEach(function (r) { list.appendChild(row(r)); });
+        } catch (e) {
+            // The phone's storage could not be read: show the server list only.
+        } finally {
+            renderBusy = false;
+            if (renderAgain) { renderAgain = false; render(); }
+        }
     }
 
     function row(r) {
@@ -553,9 +566,10 @@
         tb.type = 'button';
         tb.setAttribute('aria-label', 'Show photo');
         var img = el('img');
-        img.src = r.thumb;
+        if (r.thumb) img.src = r.thumb;
         img.alt = '';
         img.loading = 'lazy';
+        img.onerror = function () { img.style.visibility = 'hidden'; };
         tb.appendChild(img);
         tb.addEventListener('click', function () { openViewer(r); });
         box.appendChild(tb);
@@ -571,26 +585,44 @@
         box.appendChild(mid);
 
         var st = el('div', 'tl-mstatus');
-        var i = r.local;
-        if (!i || i.state === 'sent') {
+        var rec = r.rec;
+        if (!rec || rec.state === 'sent') {
             st.innerHTML = '<span class="text-success">' + icon('check-lg') + ' Sent</span>';
-        } else if (i.state === 'failed') {
-            st.innerHTML = '<div class="text-danger fw-semibold">' + icon('exclamation-triangle') + ' Failed</div>';
-            var err = el('div', 'small text-secondary', i.error);
-            err.style.maxWidth = '9rem';
+        } else if (rec.state === 'rejected') {
+            st.innerHTML = '<div class="text-danger fw-semibold">' + icon('exclamation-triangle') + ' Not accepted</div>';
+            var err = el('div', 'small text-secondary', rec.error);
+            err.style.maxWidth = '10rem';
             st.appendChild(err);
-            var retry = el('button', 'btn btn-sm btn-tl mt-1');
-            retry.type = 'button';
-            retry.innerHTML = icon('arrow-repeat') + ' Retry';
-            retry.addEventListener('click', function () { queue(i); });
-            st.appendChild(retry);
-        } else if (i.state === 'gps' && i.waitingGps) {
-            st.innerHTML = '<span class="text-warning">' + icon('hourglass-split') + ' Getting position…</span>';
-        } else {
+            st.appendChild(deleteButton(rec));
+        } else if (sendingId === rec.clientId) {
             st.innerHTML = '<span class="text-info"><span class="spinner-border spinner-border-sm"></span> Sending</span>';
+        } else {
+            st.innerHTML = rec.gpsPending && Date.now() - rec.savedAt < 12000
+                ? '<div class="text-warning">' + icon('hourglass-split') + ' Getting position…</div>'
+                : '<div class="text-warning">' + icon('clock-history') + ' Waiting</div>';
+            st.appendChild(deleteButton(rec));
         }
         box.appendChild(st);
         return box;
+    }
+
+    // Decision C1: an unsent photo can be deleted, gone for good. Two taps, no pop-up.
+    function deleteButton(rec) {
+        var b = el('button', 'btn btn-sm btn-outline-danger mt-1');
+        b.type = 'button';
+        b.innerHTML = icon('trash') + ' Delete';
+        var armed = false;
+        b.addEventListener('click', function () {
+            if (!armed) {
+                armed = true;
+                b.textContent = 'Tap again to delete';
+                setTimeout(function () { if (armed) { armed = false; b.innerHTML = icon('trash') + ' Delete'; } }, 4000);
+                return;
+            }
+            if (sendingId === rec.clientId) return;
+            TLQ.remove(rec.clientId).catch(function () { });
+        });
+        return b;
     }
 
     function tag(name, text, cls) {
@@ -603,18 +635,17 @@
     // ---- Big view ----
     var viewerUrl = null;
     function openViewer(r) {
-        var src;
-        if (r.local && r.local.photo) {
-            viewerUrl = URL.createObjectURL(r.local.photo);
-            src = viewerUrl;
-        } else if (r.local && r.local.id) {
-            src = '/files/media/' + r.local.id;
-        } else if (r.id) {
-            src = '/files/media/' + r.id;
+        var img = $('viewerImg'), rec = r.rec, fallback = r.thumb;
+        if (rec && rec.photo) {
+            viewerUrl = URL.createObjectURL(rec.photo);
+            img.src = viewerUrl;
+        } else if ((rec && rec.serverId) || r.id) {
+            img.src = navigator.onLine ? '/files/media/' + (rec ? rec.serverId : r.id) : fallback;
         } else {
-            src = r.thumb;
+            img.src = fallback;
         }
-        $('viewerImg').src = src;
+        // Offline or not reachable: show the thumbnail kept on the phone.
+        img.onerror = function () { img.onerror = null; if (fallback) img.src = fallback; };
         $('viewer').hidden = false;
         document.body.classList.add('tl-noscroll');
     }
@@ -633,18 +664,26 @@
         } else {
             startGps();
             if (view === 'viewCamera') startCamera();
+            sendNow();
         }
     });
 
     // ---- Start ----
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/driver-sw.js', { scope: '/driver' }).catch(function () { });
+    }
     startGps();
     badge();
+    renderNote();
     var wantList = new URLSearchParams(location.search).get('view') === 'list';
     function start() {
         applyVehicle();
         if (wantList) show('viewList'); else openCamera();
+        sendNow();
+        TLQ.countWaiting().then(function (n) { if (n > 0) TLQ.requestSync(); }).catch(function () { });
     }
     if (me) {
+        TLQ.checkOwner(me.id).catch(function () { });
         start();
         refreshMe();
     } else {
