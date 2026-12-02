@@ -448,6 +448,9 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<int>("DriverId")
                         .HasColumnType("int");
 
+                    b.Property<double?>("DurationSec")
+                        .HasColumnType("float");
+
                     b.Property<double?>("ExifLat")
                         .HasColumnType("float");
 
@@ -458,7 +461,6 @@ namespace TransLogWebApp.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("FilePath")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
