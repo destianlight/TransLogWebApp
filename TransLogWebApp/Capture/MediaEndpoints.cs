@@ -10,10 +10,10 @@ namespace TransLogWebApp.Capture;
 /// The phone's side of capture:
 /// <list type="bullet">
 /// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
-/// <item><c>POST /api/driver/media</c> (upload key): one photo, text note (part 6c) or voice note (part 6e) with its details and an optional quick pick (part 6d). Sending the same item again is fine.</item>
+/// <item><c>POST /api/driver/media</c> (upload key): one photo, text note (part 6c), voice note (part 6e) or video (part 6f1, its pieces sent first, see VideoChunks) with its details and an optional quick pick (part 6d). Sending the same item again is fine.</item>
 /// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
 /// <item><c>GET /api/driver/media/recent</c> (logged in as a driver): his own items of the last 7 days.</item>
-/// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview) or voice note, for the office and the driver himself.</item>
+/// <item><c>GET /files/media/{id}</c>: the photo, voice note or video (<c>?thumb=1</c> for the preview picture), for the office and the driver himself.</item>
 /// </list>
 /// </summary>
 public static class MediaEndpoints
@@ -25,6 +25,10 @@ public static class MediaEndpoints
     /// <summary>Part 6e: longest voice note in seconds (the phone stops recording there) and its biggest file.</summary>
     public const int MaxVoiceSec = 120;
     public const int MaxVoiceBytes = 10 * 1024 * 1024;
+
+    /// <summary>Part 6f1: longest video in seconds (the phone stops recording there) and its biggest file.</summary>
+    public const int MaxVideoSec = 300;
+    public const long MaxVideoBytes = 150L * 1024 * 1024;
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -100,7 +104,7 @@ public static class MediaEndpoints
                 gallery = r.Gallery,
                 text = r.Text,
                 pick = r.Pick,
-                kind = r.Kind switch { MediaKind.Text => "text", MediaKind.Voice => "voice", _ => "photo" },
+                kind = r.Kind switch { MediaKind.Text => "text", MediaKind.Voice => "voice", MediaKind.Video => "video", _ => "photo" },
                 duration = r.DurationSec,
             });
             return Results.Json(new { items });
@@ -124,7 +128,7 @@ public static class MediaEndpoints
 
             var wantThumb = ctx.Request.Query["thumb"] == "1" && row.ThumbPath is not null;
             if (ctx.Request.Query["thumb"] == "1" && row.ThumbPath is null && !row.ContentType.StartsWith("image/", StringComparison.Ordinal))
-                return Results.NotFound();   // part 6e: a voice note has no picture
+                return Results.NotFound();   // part 6e: a voice note has no picture (a video without one neither)
             var full = storage.FullPath(wantThumb ? row.ThumbPath! : row.FilePath);
             if (!File.Exists(full))
                 return Results.NotFound();
@@ -156,19 +160,27 @@ public static class MediaEndpoints
             .Select(m => (long?)m.Id)
             .FirstOrDefaultAsync();
         if (existing is long existingId)
+        {
+            if (form["kind"] == "video")
+                VideoChunks.Remove(storage, owner.UserId, clientId);   // pieces left from a lost answer
             return Results.Json(new { id = existingId, duplicate = true });
+        }
 
         // Part 6c: a text note has no file, only the text. Part 6e: a voice note is a sound file.
         var kind = form["kind"].ToString() switch
         {
             "text" => MediaKind.Text,
             "voice" => MediaKind.Voice,
+            "video" => MediaKind.Video,
             _ => MediaKind.Photo,
         };
         var isText = kind == MediaKind.Text;
         byte[]? photo = null, thumb = null, audio = null;
         (int Width, int Height)? size = null;
         (string ContentType, string Extension)? audioType = null;
+        (string ContentType, string Extension)? videoType = null;
+        int videoParts = 0;
+        long videoBytes = 0;
         double? duration = null;
         string? text = UploadKeys.Cut(form["text"], MaxTextLength);
         // Part 6d: an optional quick pick of the same kind (photo or text; voice notes have none).
@@ -193,6 +205,22 @@ public static class MediaEndpoints
             // The phone measures the length; anything odd is left empty rather than refused.
             duration = Num(form["duration"]) is double d && d > 0 && d <= MaxVoiceSec + 10 ? Math.Round(d, 1) : null;
         }
+        else if (kind == MediaKind.Video)
+        {
+            // Part 6f1: the pieces came first (VideoChunks); here they are checked, and put together below.
+            if (!int.TryParse(form["chunks"], out videoParts) || videoParts < 1 || videoParts > VideoChunks.MaxChunks)
+                return Bad("The video is too long.");
+            if (await VideoChunks.CheckAsync(storage, owner.UserId, clientId, videoParts) is not { } parts)
+                // Not "refused": the phone sends the missing pieces again and retries.
+                return Results.Json(new { error = "Some video pieces are missing. They will be sent again.", missing = true }, statusCode: StatusCodes.Status409Conflict);
+            if (parts.Bytes > MaxVideoBytes)
+                return Bad("The video is too big.");
+            videoType = VideoInfo.Read(parts.Head);
+            if (videoType is null)
+                return Bad("That file is not a video.");
+            videoBytes = parts.Bytes;
+            duration = Num(form["duration"]) is double d && d > 0 && d <= MaxVideoSec + 15 ? Math.Round(d, 1) : null;
+        }
         else
         {
             var file = form.Files["file"];
@@ -204,7 +232,11 @@ public static class MediaEndpoints
             if (JpegInfo.Read(photo) is not { } jpeg)
                 return Bad("That file is not a JPEG photo.");
             size = jpeg;
+        }
 
+        // The phone's small preview picture (photos, and part 6f1 videos).
+        if (kind is MediaKind.Photo or MediaKind.Video)
+        {
             var thumbFile = form.Files["thumb"];
             if (thumbFile is { Length: > 0 and <= MaxThumbBytes })
             {
@@ -238,6 +270,7 @@ public static class MediaEndpoints
             {
                 MediaKind.Text => null,
                 MediaKind.Voice => baseName + audioType!.Value.Extension,
+                MediaKind.Video => baseName + videoType!.Value.Extension,
                 _ => baseName + ".jpg",
             },
             ThumbPath = thumb is null ? null : baseName + "_t.jpg",
@@ -245,12 +278,14 @@ public static class MediaEndpoints
             {
                 MediaKind.Text => "text/plain",
                 MediaKind.Voice => audioType!.Value.ContentType,
+                MediaKind.Video => videoType!.Value.ContentType,
                 _ => "image/jpeg",
             },
             Bytes = kind switch
             {
                 MediaKind.Text => System.Text.Encoding.UTF8.GetByteCount(text ?? ""),
                 MediaKind.Voice => audio!.Length,
+                MediaKind.Video => videoBytes,
                 _ => photo!.Length,
             },
             DurationSec = duration,
@@ -293,6 +328,8 @@ public static class MediaEndpoints
             await storage.WriteAsync(m.FilePath!, photo);
         if (audio is not null)
             await storage.WriteAsync(m.FilePath!, audio);
+        if (videoParts > 0)
+            await VideoChunks.AssembleAsync(storage, owner.UserId, clientId, videoParts, m.FilePath!);
         if (thumb is not null)
             await storage.WriteAsync(m.ThumbPath!, thumb);
 
@@ -312,6 +349,10 @@ public static class MediaEndpoints
                 return Results.Json(new { id = otherId, duplicate = true });
             throw;
         }
+
+        // Part 6f1: the video is stored, so its pieces can go.
+        if (videoParts > 0)
+            VideoChunks.Remove(storage, owner.UserId, clientId);
 
         // Part 6d: count the pick for the driver's own order (only for a new item, never for a resend).
         if (pick is not null)

@@ -1,4 +1,4 @@
-// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes. Part 6d: quick picks. Part 6e: voice notes.
+// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes. Part 6d: quick picks. Part 6e: voice notes. Part 6f1: video (and the camera switch fixed).
 // Every photo is saved on the phone (queue.js, IndexedDB) the moment the driver taps Send, then sent when there is
 // signal: by this page (on open, when signal returns, every 30 s) and by the service worker (Background Sync).
 (function () {
@@ -59,6 +59,7 @@
         $('another').disabled = !hasVehicle();
         $('anotherText').disabled = !hasVehicle();
         $('anotherVoice').disabled = !hasVehicle();
+        $('anotherVideo').disabled = !hasVehicle();
         var canChoose = !!(me && me.canChoose);
         $('blockedLink').hidden = !canChoose;
         $('blockedText').textContent = canChoose
@@ -107,6 +108,7 @@
             try { localStorage.setItem(PICKS_KEY, JSON.stringify({ userId: me && me.id, picks: p })); } catch (e) { }
             if (view === 'viewReview') drawReviewPicks();
             if (view === 'viewText') drawTextPicks();
+            if (view === 'viewVReview') drawVideoPicks();
         }).catch(function () { });
     }
 
@@ -133,17 +135,22 @@
 
     // ---- Views ----
     var view = null, blockedFor = null;
-    var VIEWS = ['viewBlocked', 'viewList', 'viewCamera', 'viewReview', 'viewText', 'viewVoice'];
+    var VIEWS = ['viewBlocked', 'viewList', 'viewCamera', 'viewReview', 'viewText', 'viewVoice', 'viewVReview'];
     function show(id) {
         view = id;
         VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
-        document.body.classList.toggle('tl-noscroll', id === 'viewCamera' || id === 'viewReview');
+        document.body.classList.toggle('tl-noscroll', id === 'viewCamera' || id === 'viewReview' || id === 'viewVReview');
+        // Part 6f1: leaving the camera while recording throws the recording away (Close button).
+        if (id !== 'viewCamera' && vr.rec) { vr.discard = true; stopRecording(); }
+        if (id !== 'viewVReview') $('vrVideo').pause();
         if (id === 'viewCamera') startCamera(); else stopCamera();
         if (id !== 'viewVoice') voiceReset();   // part 6e: never leave the microphone on
         if (id !== 'viewList') stopListAudio();
         if (id === 'viewList') { render(); loadList(); }
     }
-    function openCamera() { blockedFor = 'viewCamera'; show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
+    function openCamera() { setCamMode('photo'); blockedFor = 'viewCamera'; show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
+    // Part 6f1: the same camera screen, recording video.
+    function openVideo() { setCamMode('video'); blockedFor = 'viewCamera'; show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
     function openText() {
         blockedFor = 'viewText';
         if (!hasVehicle()) { show('viewBlocked'); return; }
@@ -164,6 +171,7 @@
     $('another').addEventListener('click', openCamera);
     $('anotherText').addEventListener('click', openText);
     $('anotherVoice').addEventListener('click', function () { openVoice(); });
+    $('anotherVideo').addEventListener('click', openVideo);
 
     // ---- GPS: watched while the page is open, so a fix is usually ready at the shutter ----
     var fix = null, gpsError = null, watchId = null, fixWaiters = [];
@@ -226,6 +234,46 @@
     var stream = null, track = null, imageCapture = null, starting = false, busy = false;
     var facing = 'environment';   // back camera; the switch button turns to 'user' (selfie) and back
     var caps = {}, cameraCount = 0;
+    var leftDeviceId = null;      // part 6f1 fix: the camera just switched away from (some phones ignore facingMode)
+    var camMode = 'photo';        // part 6f1: 'photo' | 'video' (sound on, 480p, red button)
+
+    function setCamMode(mode) {
+        if (mode === camMode) return;
+        camMode = mode;
+        stopCamera();   // the stream differs (sound, size), so it starts again
+        var v = mode === 'video';
+        $('viewCamera').classList.toggle('tl-vmode', v);
+        $('viewCamera').setAttribute('aria-label', v ? 'Video camera' : 'Camera');
+        $('shutter').setAttribute('aria-label', v ? 'Start recording' : 'Take photo');
+    }
+
+    // Part 6f1 fix for the camera switch: ask for the side by name ("exact"), and when the phone will not, take
+    // another camera by its id. An "ideal" side alone was ignored by some phones, so the switch did nothing.
+    async function openStream() {
+        var size = camMode === 'video'
+            ? { width: { ideal: 854 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
+            : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        var audio = camMode === 'video' ? { echoCancellation: true, noiseSuppression: true } : false;
+        function ask(v) { return navigator.mediaDevices.getUserMedia({ audio: audio, video: Object.assign(v, size) }); }
+        try {
+            return await ask({ facingMode: { exact: facing } });
+        } catch (e) {
+            if (e && e.name === 'NotAllowedError') throw e;
+        }
+        if (leftDeviceId && navigator.mediaDevices.enumerateDevices) {
+            try {
+                var cams = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
+                    return d.kind === 'videoinput' && d.deviceId && d.deviceId !== leftDeviceId;
+                });
+                var words = facing === 'user' ? /front|user|selfie|face/i : /back|rear|environment|world/i;
+                var pickCam = cams.filter(function (d) { return words.test(d.label); })[0] || cams[0];
+                if (pickCam) return await ask({ deviceId: { exact: pickCam.deviceId } });
+            } catch (e) {
+                if (e && e.name === 'NotAllowedError') throw e;
+            }
+        }
+        return ask({ facingMode: { ideal: facing } });
+    }
     var video = $('camVideo');
 
     function camMessage(text) {
@@ -241,14 +289,15 @@
         try {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
                 throw { name: 'NoCamera' };
-            var s = await navigator.mediaDevices.getUserMedia({
-                audio: false,
-                video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-            });
+            var s = await openStream();
             if (view !== 'viewCamera' || document.hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
             stream = s;
             track = s.getVideoTracks()[0];
             video.srcObject = s;
+            // Mirror the preview for the selfie camera (by what the phone says it opened, when it says).
+            var st = {};
+            try { st = track.getSettings ? track.getSettings() : {}; } catch (e) { }
+            if (st.facingMode === 'user' || st.facingMode === 'environment') facing = st.facingMode;
             video.classList.toggle('tl-mirror', facing === 'user');
             await video.play().catch(function () { });
             caps = {};
@@ -260,6 +309,11 @@
             $('shutter').disabled = false;
         } catch (e) {
             var n = e && e.name;
+            if (camMode === 'video') {
+                camMessage(n === 'NotAllowedError' ? 'The camera or microphone is blocked for TransLog. Allow both in the phone settings.'
+                    : 'The video camera did not start. Close other camera apps and try again.');
+                return;
+            }
             camMessage(n === 'NotAllowedError' ? 'The camera is blocked for TransLog. Allow it in the phone settings, or use the phone camera.'
                 : n === 'NotFoundError' || n === 'NoCamera' ? 'No camera found in the app. Use the phone camera.'
                 : 'The camera did not start. Close other camera apps and try again, or use the phone camera.');
@@ -285,10 +339,13 @@
         }).catch(function () { });
     }
     $('switchCam').addEventListener('click', function () {
-        if (starting || busy) return;
+        if (starting || busy || vr.rec) return;
+        leftDeviceId = null;
+        try { leftDeviceId = track && track.getSettings ? track.getSettings().deviceId || null : null; } catch (e) { }
         facing = facing === 'environment' ? 'user' : 'environment';
         stopCamera();
-        startCamera();
+        // Give the phone a moment to let go of the camera before opening the other one.
+        setTimeout(startCamera, 150);
     });
 
     // Tap to focus: a ring where the driver tapped, and focus (and light metering) sent there if the phone allows it.
@@ -384,6 +441,7 @@
     }
 
     $('shutter').addEventListener('click', async function () {
+        if (camMode === 'video') { if (vr.rec) stopRecording(); else startRecording(); return; }
         if (!track || busy) return;
         busy = true;
         $('shutter').disabled = true;
@@ -553,6 +611,7 @@
 
     window.addEventListener('popstate', function () {
         if (ignorePop) { ignorePop = false; return; }
+        if (view === 'viewVReview' && vcur) { dropVReview(); openVideo(); return; }
         if (view === 'viewReview' && current) {
             URL.revokeObjectURL(current.photoUrl);
             current = null;
@@ -564,7 +623,7 @@
     // Only a photo still on the review screen, or a typed note (not saved yet), is lost when the page closes.
     window.addEventListener('beforeunload', function (e) {
         if (current || (view === 'viewText' && ($('txText').value.trim() || txPick)) ||
-            (view === 'viewVoice' && (vc.blob || vc.rec))) { e.preventDefault(); e.returnValue = ''; }
+            (view === 'viewVoice' && (vc.blob || vc.rec)) || vr.rec || vcur) { e.preventDefault(); e.returnValue = ''; }
     });
 
     // Decision B1: ask Android to keep our storage when space runs low (no question is shown to the driver).
@@ -894,8 +953,179 @@
         listAudio.play().catch(stopListAudio);
     }
 
+
+    // ---- Part 6f1: video ----
+    // The camera screen in video mode: tap the red button to record, tap again to stop (stops by itself at 5:00).
+    // 480p, sound on, kept as the phone makes it (MP4 where the phone can, else WebM). A small picture from the start
+    // is the preview in the list. Then a check screen: play it, quick pick, note, Send or Discard.
+    // The position is the one at the start of recording, or at Send, or it waits up to 10 s like a text note.
+    var VIDEO_MAX_S = 300;
+    var vr = { rec: null, chunks: [], start: 0, timer: null, at: null, gps: null, thumb: null, duration: 0, discard: false };
+    var vcur = null;    // the video on the check screen: { clientId, video, url, duration, capturedAt, gps, thumb }
+    var vrPick = null;
+
+    function videoType() {
+        if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+        var list = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4',
+            'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+        for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
+        return '';
+    }
+
+    function recUi(on) {
+        $('viewCamera').classList.toggle('tl-recording', on);
+        $('recTime').hidden = !on;
+        $('shutter').setAttribute('aria-label', on ? 'Stop recording' : 'Start recording');
+        $('switchCam').hidden = on || cameraCount < 2;
+        if (!on) $('recTimeText').textContent = '0:00';
+    }
+    function recTick() {
+        var sec = (Date.now() - vr.start) / 1000;
+        $('recTimeText').textContent = fmtLen(Math.floor(sec));
+        if (sec >= VIDEO_MAX_S) stopRecording();
+    }
+
+    function startRecording() {
+        if (!stream || vr.rec || starting) return;
+        if (!window.MediaRecorder) { camMessage('This phone cannot record video in the app.'); return; }
+        var type = videoType();
+        var opts = { videoBitsPerSecond: 1000000, audioBitsPerSecond: 64000 };
+        if (type) opts.mimeType = type;
+        var rec;
+        try { rec = new MediaRecorder(stream, opts); } catch (e) {
+            try { rec = new MediaRecorder(stream); } catch (e2) { camMessage('This phone cannot record video in the app.'); return; }
+        }
+        vr.rec = rec;
+        vr.chunks = [];
+        vr.discard = false;
+        vr.thumb = null;
+        vr.duration = 0;
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) vr.chunks.push(e.data); };
+        rec.onstop = recordingStopped;
+        try { rec.start(1000); } catch (e) { vr.rec = null; camMessage('The recording did not start. Try again.'); return; }
+        vr.start = Date.now();
+        vr.at = new Date();
+        vr.gps = plain(freshFix());
+        recUi(true);
+        clearInterval(vr.timer);
+        vr.timer = setInterval(recTick, 250);
+        // The preview picture for the list: the first frame.
+        createImageBitmap(video).then(function (bmp) { return encode(bmp, THUMB_MAX, THUMB_Q, false); })
+            .then(function (b) { vr.thumb = b; }).catch(function () { });
+    }
+
+    function stopRecording() {
+        clearInterval(vr.timer);
+        if (vr.rec && vr.rec.state !== 'inactive') {
+            vr.duration = (Date.now() - vr.start) / 1000;
+            try { vr.rec.stop(); } catch (e) { }
+        }
+    }
+
+    function recordingStopped() {
+        var rec = vr.rec;
+        vr.rec = null;
+        clearInterval(vr.timer);
+        recUi(false);
+        if (!vr.duration) vr.duration = (Date.now() - vr.start) / 1000;
+        var blob = new Blob(vr.chunks, { type: (rec && rec.mimeType) || videoType() || 'video/webm' });
+        vr.chunks = [];
+        if (vr.discard) { vr.discard = false; return; }
+        if (!blob.size || vr.duration < 1) {
+            if (view === 'viewCamera') camMessage('The video was too short. Tap the red button, film, then tap it again.');
+            return;
+        }
+        openVReview({
+            clientId: uuid(), video: blob, url: URL.createObjectURL(blob), duration: Math.round(vr.duration * 10) / 10,
+            capturedAt: vr.at.toISOString(), gps: vr.gps, thumb: vr.thumb
+        });
+    }
+
+    function openVReview(item) {
+        vcur = item;
+        $('vrVideo').src = item.url;
+        $('vrText').value = '';
+        vrPick = null;
+        drawVideoPicks();
+        $('vrError').hidden = true;
+        $('vrSend').disabled = false;
+        var mb = item.video.size / 1048576;
+        $('vrInfo').textContent = fmtLen(item.duration) + ' · ' + (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + ' MB' +
+            (item.gps ? ' · position found' : '');
+        show('viewVReview');
+        history.pushState({ tl: 'vreview' }, '');
+    }
+    function drawVideoPicks() {
+        drawPicks('vrPicks', picks.video, vrPick, function (p) { vrPick = p; drawVideoPicks(); });
+    }
+
+    function dropVReview() {
+        if (!vcur) return;
+        $('vrVideo').pause();
+        $('vrVideo').removeAttribute('src');
+        $('vrVideo').load();
+        URL.revokeObjectURL(vcur.url);
+        vcur = null;
+    }
+    function leaveVReview() {
+        dropVReview();
+        ignorePop = true;
+        history.back();
+    }
+
+    $('vrDiscard').addEventListener('click', function () {
+        if (!vcur) return;
+        leaveVReview();
+        openVideo();
+    });
+
+    $('vrSend').addEventListener('click', async function () {
+        if (!vcur) return;
+        var item = vcur;
+        $('vrSend').disabled = true;
+        var gps = item.gps || plain(freshFix());
+        var rec = {
+            clientId: item.clientId,
+            kind: 'video',
+            state: 'waiting',
+            source: 'camera',
+            capturedAt: item.capturedAt,
+            text: $('vrText').value.trim() || null,
+            quickPickId: vrPick ? vrPick.id : null,
+            quickPick: vrPick ? vrPick.text : null,
+            gps: gps,
+            gpsPending: !gps,
+            exif: null,
+            photo: null,
+            video: item.video,
+            thumb: item.thumb,
+            duration: item.duration,
+            savedAt: Date.now(),
+            key: null
+        };
+        try {
+            rec.key = await TLQ.keyForNewItem();
+            await TLQ.add(rec);   // on the phone now
+        } catch (e) {
+            $('vrSend').disabled = false;
+            $('vrError').textContent = 'The video could not be saved on the phone. Is the phone storage full?';
+            $('vrError').hidden = false;
+            return;
+        }
+        askPersist();
+        if (!gps) {
+            nextFix(GPS_WAIT_MS).then(function (p) {
+                return TLQ.update(rec.clientId, { gps: plain(p), gpsPending: false });
+            }).then(sendNow).catch(function () { });
+        }
+        leaveVReview();
+        show('viewList');
+        sendNow();
+        TLQ.requestSync();
+    });
+
     // ---- Sending (the work is in queue.js) ----
-    var lastRun = null, loggedOut = false, sendingId = null;
+    var lastRun = null, loggedOut = false, sendingId = null, sendProgress = null;
 
     function sendNow() {
         return TLQ.sendAll().then(function (r) {
@@ -906,6 +1136,7 @@
 
     TLQ.onChange(function (msg) {
         if (msg && 'sending' in msg) sendingId = msg.sending;
+        if (msg && 'progress' in msg) sendProgress = msg.progress;
         if (view === 'viewList') render();
     });
 
@@ -1036,6 +1267,15 @@
             img.loading = 'lazy';
             img.onerror = function () { img.style.visibility = 'hidden'; };
             tb.appendChild(img);
+            if (r.kind === 'video') {
+                // Part 6f1: a play mark and the length over the picture.
+                tb.classList.add('tl-mvideo');
+                tb.setAttribute('aria-label', 'Play video');
+                var pm = el('span', 'tl-mplay');
+                pm.innerHTML = icon('camera-video-fill');
+                tb.appendChild(pm);
+                tb.appendChild(el('span', 'tl-mlen', fmtLen(r.duration)));
+            }
             tb.addEventListener('click', function () { openViewer(r); });
             box.appendChild(tb);
         }
@@ -1062,7 +1302,8 @@
             st.appendChild(err);
             st.appendChild(deleteButton(rec));
         } else if (sendingId === rec.clientId) {
-            st.innerHTML = '<span class="text-info"><span class="spinner-border spinner-border-sm"></span> Sending</span>';
+            var pct = sendProgress && sendProgress.id === rec.clientId ? ' ' + Math.round(sendProgress.part * 100) + '%' : '';
+            st.innerHTML = '<span class="text-info"><span class="spinner-border spinner-border-sm"></span> Sending' + pct + '</span>';
         } else {
             st.innerHTML = rec.gpsPending && Date.now() - rec.savedAt < 12000
                 ? '<div class="text-warning">' + icon('hourglass-split') + ' Getting position…</div>'
@@ -1102,6 +1343,9 @@
     // ---- Big view ----
     var viewerUrl = null;
     function openViewer(r) {
+        if (r.kind === 'video') { openVideoViewer(r); return; }
+        $('viewerVideo').hidden = true;
+        $('viewerImg').hidden = false;
         var img = $('viewerImg'), rec = r.rec, fallback = r.thumb;
         if (rec && rec.photo) {
             viewerUrl = URL.createObjectURL(rec.photo);
@@ -1116,17 +1360,44 @@
         $('viewer').hidden = false;
         document.body.classList.add('tl-noscroll');
     }
+    // Part 6f1: a video from the phone (not sent yet) or from the server (needs signal).
+    function openVideoViewer(r) {
+        var v = $('viewerVideo'), rec = r.rec;
+        if (rec && rec.video) {
+            viewerUrl = URL.createObjectURL(rec.video);
+            v.src = viewerUrl;
+        } else if (((rec && rec.serverId) || r.id) && navigator.onLine) {
+            v.src = '/files/media/' + (rec ? rec.serverId : r.id);
+        } else {
+            renderNoteText('Offline: this video plays again when you have signal.');
+            return;
+        }
+        if (r.thumb) v.poster = r.thumb;
+        $('viewerImg').hidden = true;
+        v.hidden = false;
+        $('viewer').hidden = false;
+        document.body.classList.add('tl-noscroll');
+        v.play().catch(function () { });
+    }
     $('viewerClose').addEventListener('click', function () {
         $('viewer').hidden = true;
+        var v = $('viewerVideo');
+        v.pause();
+        v.removeAttribute('src');
+        v.removeAttribute('poster');
+        v.load();
+        v.hidden = true;
+        $('viewerImg').hidden = false;
         $('viewerImg').removeAttribute('src');
         if (viewerUrl) { URL.revokeObjectURL(viewerUrl); viewerUrl = null; }
-        document.body.classList.toggle('tl-noscroll', view === 'viewCamera' || view === 'viewReview');
+        document.body.classList.toggle('tl-noscroll', view === 'viewCamera' || view === 'viewReview' || view === 'viewVReview');
     });
 
     // ---- Battery: camera and GPS off while the app is in the background ----
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
             voiceStop();          // part 6e: keep what was recorded so far
+            stopRecording();      // part 6f1: the same for a video
             stopListAudio();
             stopCamera();
             stopGps();
@@ -1150,6 +1421,7 @@
         if (wantView === 'list') show('viewList');
         else if (wantView === 'text') openText();
         else if (wantView === 'voice') openVoice();
+        else if (wantView === 'video') openVideo();
         else openCamera();
         sendNow();
         TLQ.countWaiting().then(function (n) { if (n > 0) TLQ.requestSync(); }).catch(function () { });

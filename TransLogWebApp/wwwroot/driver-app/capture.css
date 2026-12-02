@@ -112,3 +112,25 @@ body.tl-noscroll { overflow: hidden; }
 .tl-mvoice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; color: var(--bs-body-color); font-weight: 600; font-size: .85rem; }
 .tl-mvoice .bi { width: 1.6rem; height: 1.6rem; }
 .tl-mvoice.tl-playing { background: #FBBF24; color: #000; }
+
+/* Part 6f1: video on the same camera screen. Red record button (a square while recording), timer at the top. */
+.tl-cam .tl-video-only { display: none; }
+.tl-cam.tl-vmode .tl-video-only { display: inline-flex; }
+.tl-cam.tl-vmode .tl-photo-only { display: none; }
+.tl-spacer { visibility: hidden; }
+.tl-spacer-first { order: -1; }
+.tl-cam.tl-vmode .tl-shutter { background: #DC2626; border-color: #fff; }
+.tl-cam.tl-recording .tl-shutter { border-radius: 1rem; transform: scale(.8); }
+.tl-rec-time {
+    position: absolute; left: 50%; top: calc(max(1rem, env(safe-area-inset-top)) + 3.5rem); transform: translateX(-50%);
+    background: rgba(0, 0, 0, .55); color: #fff; border-radius: 2rem; padding: .25rem .85rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.tl-rec-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: #EF4444; animation: tl-blink 1s infinite; }
+@keyframes tl-blink { 50% { opacity: .2; } }
+.tl-review-img video { max-width: 100%; max-height: 100%; background: #000; }
+.tl-viewer video { max-width: 100%; max-height: 100%; background: #000; }
+/* In the list: a video's picture gets a play mark and its length. */
+.tl-mvideo { position: relative; }
+.tl-mvideo .tl-mplay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; text-shadow: 0 0 6px #000; }
+.tl-mvideo .tl-mplay .bi { width: 1.6rem; height: 1.6rem; filter: drop-shadow(0 0 3px #000); }
+.tl-mvideo .tl-mlen { position: absolute; right: .25rem; bottom: .2rem; font-size: .7rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, .6); border-radius: .3rem; padding: 0 .25rem; }

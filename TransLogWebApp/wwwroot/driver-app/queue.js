@@ -4,6 +4,7 @@
 // One record per item (photo, or text note from part 6c), key clientId:
 //   kind: 'photo' (also when missing: items saved before 6c) | 'text' (no photo or thumb, the note is in text)
 //         | 'voice' (part 6e: audio Blob as the phone recorded it, duration in seconds; no thumb)
+//         | 'video' (part 6f1: video Blob as recorded, thumb, duration; sent in 2 MB pieces first, then the item)
 //   state: 'waiting' (not on the server yet) | 'sent' | 'rejected' (the server said no; only Delete helps)
 //   photo (Blob, dropped once sent), thumb (Blob, kept 7 days for the offline list), key (upload key of the driver who took it)
 //   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
@@ -16,7 +17,8 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = '6e';
+    var APP_VERSION = '6f1';
+    var CHUNK = 2 * 1024 * 1024;   // part 6f1: a video goes up in pieces of this size
 
     // ---- Database ----
     var dbp = null;
@@ -84,15 +86,20 @@
     // ---- Change notices: this page (listeners) and other pages / the service worker (BroadcastChannel) ----
     var listeners = [];
     var sending = null;     // clientId being uploaded right now (by this page or worker)
+    var progress = null;    // part 6f1: { id, part } of a video going up (0..1)
     var bc = null;
     try { bc = new BroadcastChannel('tl-queue'); } catch (e) { }
     function fire(msg) { listeners.forEach(function (f) { try { f(msg); } catch (e) { } }); }
     function notify() {
-        var msg = { type: 'changed', sending: sending };
+        var msg = { type: 'changed', sending: sending, progress: progress };
         fire(msg);
         if (bc) try { bc.postMessage(msg); } catch (e) { }
     }
-    if (bc) bc.onmessage = function (e) { fire(e.data || {}); };
+    if (bc) bc.onmessage = function (e) {
+        var m = e.data || {};
+        if ('progress' in m) progress = m.progress;
+        fire(m);
+    };
     function onChange(f) { listeners.push(f); }
 
     // ---- Upload key (per phone and driver; works without the login cookie for 90 days) ----
@@ -180,11 +187,51 @@
             f.append('file', r.audio, 'voice.' + (t.indexOf('mp4') >= 0 ? 'm4a' : t.indexOf('ogg') >= 0 ? 'ogg' : 'webm'));
             if (r.duration) f.append('duration', r.duration);
         }
+        if (r.video) {
+            // Part 6f1: the video itself went up in pieces before; here only how many.
+            f.append('chunks', Math.ceil(r.video.size / CHUNK));
+            if (r.duration) f.append('duration', r.duration);
+        }
         return f;
     }
 
     function post(key, r) {
         return fetch('/api/driver/media', { method: 'POST', headers: { 'X-Upload-Key': key }, body: form(r) });
+    }
+
+    // Part 6f1: sends the video's pieces the server does not have yet. Returns null when all are there,
+    // otherwise the response that stopped it (401, 413, 5xx…). Throws when offline.
+    async function sendPieces(key, r) {
+        var total = Math.ceil(r.video.size / CHUNK);
+        var url = '/api/driver/media/chunks/' + r.clientId;
+        var st = await fetch(url, { headers: { 'X-Upload-Key': key }, cache: 'no-store' });
+        if (!st.ok) return st;
+        var info = await st.json().catch(function () { return {}; });
+        if (info.done) return null;
+        var have = {};
+        (info.received || []).forEach(function (i) { have[i] = true; });
+        for (var i = 0; i < total; i++) {
+            if (have[i]) continue;
+            var part = r.video.slice(i * CHUNK, Math.min(r.video.size, (i + 1) * CHUNK));
+            var res = await fetch(url + '?index=' + i + '&total=' + total, {
+                method: 'POST',
+                headers: { 'X-Upload-Key': key, 'Content-Type': 'application/octet-stream' },
+                body: part
+            });
+            if (!res.ok) return res;
+            progress = { id: r.clientId, part: (i + 1) / total };
+            notify();
+        }
+        return null;
+    }
+
+    // One go with one key: the video's pieces first (part 6f1), then the item.
+    async function attempt(key, r) {
+        if (r.video) {
+            var stop = await sendPieces(key, r);
+            if (stop) return stop;
+        }
+        return post(key, r);
     }
 
     // One item. Returns { ok, id, noVehicle } | { rejected, error } | { needLogin } | { later, error }. Throws when offline.
@@ -196,14 +243,14 @@
             key = cur.key;
             await update(r.clientId, { key: key }, true);
         }
-        var res = await post(key, r);
+        var res = await attempt(key, r);
         if (res.status === 401) {
             // Expired or unknown key. Only renew it when it is this driver's current key, never with another login.
             var now = await currentKey();
             if (now && now.key !== key) return { rejected: true, error: 'The upload key of this item is no longer valid.' };
             var nk = await freshKey();
             if (!nk) return { needLogin: true };
-            res = await post(nk.key, r);
+            res = await attempt(nk.key, r);
             if (res.status === 401) return { needLogin: true };
         }
         var body = await res.json().catch(function () { return {}; });
@@ -247,10 +294,11 @@
                 break;
             } finally {
                 sending = null;
+                progress = null;
             }
             if (res.ok) {
                 await update(r.clientId, {
-                    state: 'sent', photo: null, audio: null, serverId: res.id, noVehicle: res.noVehicle,
+                    state: 'sent', photo: null, audio: null, video: null, serverId: res.id, noVehicle: res.noVehicle,
                     sentAt: new Date().toISOString(), error: null, gpsPending: false
                 }, true);
                 out.sent++;
@@ -297,6 +345,7 @@
         APP_VERSION: APP_VERSION,
         all: all, get: get, add: add, update: update, remove: remove,
         kvGet: kvGet, onChange: onChange, sending: function () { return sending; },
+        progress: function () { return progress; },
         checkOwner: checkOwner, keyForNewItem: keyForNewItem,
         sendAll: sendAll, requestSync: requestSync, countWaiting: countWaiting
     };

@@ -182,4 +182,5 @@ TransLogWebApp.Storage.PhotoFiles.Map(app);
 TransLogWebApp.Pwa.DriverAppEndpoints.Map(app);
 TransLogWebApp.Capture.MediaEndpoints.Map(app);
 TransLogWebApp.Capture.QuickPicks.Map(app);
+TransLogWebApp.Capture.VideoChunks.Map(app);
 app.Run();

@@ -70,6 +70,20 @@
                                     <span class="fw-semibold">@IndexModel.Length(r.DurationSec)</span>
                                 </div>
                             }
+                            else if (r.Kind == MediaKind.Video)
+                            {
+                                @* Part 6f1: a video shows its preview picture with a play mark and its length. *@
+                                <div class="position-relative" style="aspect-ratio: 4 / 3; background: #000">
+                                    @if (r.HasThumb)
+                                    {
+                                        <img src="/files/media/@r.Id?thumb=1" alt="Video @r.Id" loading="lazy" style="width:100%; height:100%; object-fit: cover; display:block" />
+                                    }
+                                    <span class="position-absolute top-50 start-50 translate-middle text-white" style="font-size: 2.5rem; text-shadow: 0 0 6px #000">
+                                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-video-fill"></use></svg>
+                                    </span>
+                                    <span class="position-absolute bottom-0 end-0 m-1 badge text-bg-dark">@IndexModel.Length(r.DurationSec)</span>
+                                </div>
+                            }
                             else
                             {
                                 <img src="/files/media/@r.Id@(r.HasThumb ? "?thumb=1" : "")" alt="Photo @r.Id" loading="lazy"

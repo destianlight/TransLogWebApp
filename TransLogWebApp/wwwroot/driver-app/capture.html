@@ -11,9 +11,9 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6e" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6e" />
-    <link rel="stylesheet" href="/driver-app/capture.css?v=6e" />
+    <link rel="stylesheet" href="/css/site.css?v=6f1" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6f1" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6f1" />
 </head>
 <body>
     <header class="tl-header">
@@ -61,16 +61,19 @@
                 <h1 class="h3 mb-0">My media</h1>
                 <div class="small text-secondary">Last 7 days</div>
             </div>
-            <!-- Part 6c: new photo or new text note. Part 6e: new voice note. -->
+            <!-- Part 6c: new photo or new text note. Part 6e: voice note. Part 6f1: video. Words hidden on narrow phones. -->
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-tl" id="another" aria-label="New photo">
-                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg> Photo
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg><span class="d-none d-sm-inline"> Photo</span>
+                </button>
+                <button type="button" class="btn btn-tl" id="anotherVideo" aria-label="New video">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-video-fill"></use></svg><span class="d-none d-sm-inline"> Video</span>
                 </button>
                 <button type="button" class="btn btn-tl" id="anotherVoice" aria-label="New voice note">
-                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg><span class="d-none d-sm-inline"> Voice</span>
                 </button>
                 <button type="button" class="btn btn-tl" id="anotherText" aria-label="New text note">
-                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg><span class="d-none d-sm-inline"> Text</span>
                 </button>
             </div>
         </div>
@@ -141,7 +144,7 @@
         </div>
     </main>
 
-    <!-- Camera: full screen. -->
+    <!-- Camera: full screen. Part 6f1: the same screen records video (class tl-vmode): red button, timer, no gallery. -->
     <section class="tl-full tl-cam" id="viewCamera" hidden aria-label="Camera">
         <video id="camVideo" playsinline muted autoplay></video>
         <div class="tl-cam-tap" id="camTap" aria-hidden="true"></div>
@@ -164,19 +167,22 @@
         </div>
         <div class="tl-cam-msg" id="camMsg" hidden>
             <p id="camMsgText" class="mb-3"></p>
-            <label class="btn btn-tl btn-lg">
+            <label class="btn btn-tl btn-lg tl-photo-only">
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera"></use></svg> Use phone camera
                 <input type="file" accept="image/*" capture="environment" hidden data-source="camera" />
             </label>
         </div>
         <div class="tl-cam-busy" id="camBusy" hidden><div class="spinner-border" role="status"></div></div>
+        <div class="tl-rec-time" id="recTime" hidden aria-live="off"><span class="tl-rec-dot"></span> <span id="recTimeText">0:00</span> / 5:00</div>
         <div class="tl-cam-bottom">
-            <label class="tl-round tl-round-lg" aria-label="Pick from gallery">
+            <label class="tl-round tl-round-lg tl-photo-only" aria-label="Pick from gallery">
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg>
                 <input type="file" accept="image/*" hidden data-source="gallery" />
             </label>
             <button type="button" class="tl-shutter" id="shutter" aria-label="Take photo" disabled></button>
-            <label class="tl-round tl-round-lg" aria-label="Phone camera">
+            <span class="tl-round tl-round-lg tl-video-only tl-spacer" aria-hidden="true"></span>
+            <span class="tl-round tl-round-lg tl-video-only tl-spacer tl-spacer-first" aria-hidden="true"></span>
+            <label class="tl-round tl-round-lg tl-photo-only" aria-label="Phone camera">
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera"></use></svg>
                 <input type="file" accept="image/*" capture="environment" hidden data-source="camera" />
             </label>
@@ -207,16 +213,39 @@
         </div>
     </section>
 
-    <!-- Big view of one photo from the list. -->
+    <!-- Part 6f1: check the video: play it, quick pick and note, then Send or Discard. -->
+    <section class="tl-full tl-review" id="viewVReview" hidden aria-label="Check the video">
+        <div class="tl-review-img"><video id="vrVideo" controls playsinline preload="auto"></video></div>
+        <div class="tl-review-panel">
+            <div class="container" style="max-width: 640px">
+                <div class="small mb-2" id="vrInfo"></div>
+                <div class="small text-danger mb-2" id="vrError" hidden></div>
+                <div class="tl-picks tl-picks-row mb-2" id="vrPicks" role="group" aria-label="Quick pick (optional)" hidden></div>
+                <label class="visually-hidden" for="vrText">Note</label>
+                <textarea class="form-control mb-3" id="vrText" rows="2" maxlength="2000" placeholder="Add a note (optional)"></textarea>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-lg flex-fill" id="vrDiscard">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#trash"></use></svg> Discard
+                    </button>
+                    <button type="button" class="btn btn-tl btn-lg flex-fill" id="vrSend">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cloud-arrow-up"></use></svg> Send
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Big view of one photo (part 6f1: or video) from the list. -->
     <div class="tl-full tl-viewer" id="viewer" hidden>
         <img id="viewerImg" alt="" />
+        <video id="viewerVideo" controls playsinline hidden></video>
         <button type="button" class="tl-round tl-viewer-close" id="viewerClose" aria-label="Close">
             <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#x-lg"></use></svg>
         </button>
     </div>
 
     <script src="/lib/exifr/lite.umd.js"></script>
-    <script src="/driver-app/queue.js?v=6e"></script>
-    <script src="/driver-app/capture.js?v=6e"></script>
+    <script src="/driver-app/queue.js?v=6f1"></script>
+    <script src="/driver-app/capture.js?v=6f1"></script>
 </body>
 </html>
