@@ -11,9 +11,9 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6c" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6c" />
-    <link rel="stylesheet" href="/driver-app/capture.css?v=6c" />
+    <link rel="stylesheet" href="/css/site.css?v=6d" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6d" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6d" />
 </head>
 <body>
     <header class="tl-header">
@@ -90,6 +90,8 @@
         <h1 class="h3 mb-3">
             <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text note
         </h1>
+        <!-- Part 6d: optional quick picks (tap again to unpick). -->
+        <div class="tl-picks mb-3" id="txPicks" role="group" aria-label="Quick pick (optional)" hidden></div>
         <label class="visually-hidden" for="txText">Note</label>
         <textarea class="form-control form-control-lg mb-2" id="txText" rows="6" maxlength="2000" placeholder="Type your note"></textarea>
         <div class="d-flex justify-content-between small mb-3">
@@ -156,6 +158,8 @@
             <div class="container" style="max-width: 640px">
                 <div class="small mb-2" id="rvGps"></div>
                 <div class="small text-danger mb-2" id="rvError" hidden></div>
+                <!-- Part 6d: optional quick picks, one row that scrolls sideways. -->
+                <div class="tl-picks tl-picks-row mb-2" id="rvPicks" role="group" aria-label="Quick pick (optional)" hidden></div>
                 <label class="visually-hidden" for="rvText">Note</label>
                 <textarea class="form-control mb-2" id="rvText" rows="2" maxlength="2000" placeholder="Add a note (optional)"></textarea>
                 <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-3" disabled>
@@ -182,7 +186,7 @@
     </div>
 
     <script src="/lib/exifr/lite.umd.js"></script>
-    <script src="/driver-app/queue.js?v=6c"></script>
-    <script src="/driver-app/capture.js?v=6c"></script>
+    <script src="/driver-app/queue.js?v=6d"></script>
+    <script src="/driver-app/capture.js?v=6d"></script>
 </body>
 </html>

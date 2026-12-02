@@ -13,7 +13,7 @@ public class DetailsModel(AppDbContext db) : PageModel
         long Id, string Driver, string? Vehicle, int? VehicleId, MediaKind Kind, MediaSource Source,
         long Bytes, int? Width, int? Height, DateTime CapturedAt, DateTime UploadedAt,
         double? Lat, double? Lng, double? Accuracy, double? Altitude, double? Heading, double? Speed, DateTime? GpsAt,
-        DateTime? ExifTime, double? ExifLat, double? ExifLng, string? Text, string? AppVersion, MediaStatus Status);
+        DateTime? ExifTime, double? ExifLat, double? ExifLng, string? Text, string? Pick, string? AppVersion, MediaStatus Status);
 
     public Info Item { get; private set; } = null!;
 
@@ -32,7 +32,7 @@ public class DetailsModel(AppDbContext db) : PageModel
                 m.Id, m.Driver!.FullName, m.Vehicle != null ? m.Vehicle.RegistrationNo : null, m.VehicleId, m.Kind, m.Source,
                 m.Bytes, m.Width, m.Height, m.CapturedAt, m.UploadedAt,
                 m.CapturedLat, m.CapturedLng, m.GpsAccuracy, m.GpsAltitude, m.GpsHeading, m.GpsSpeed, m.GpsAt,
-                m.ExifTime, m.ExifLat, m.ExifLng, m.ContextText, m.AppVersion, m.Status))
+                m.ExifTime, m.ExifLat, m.ExifLng, m.ContextText, m.QuickPickText, m.AppVersion, m.Status))
             .FirstOrDefaultAsync();
         if (item is null)
             return NotFound();

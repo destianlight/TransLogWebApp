@@ -10,7 +10,7 @@ namespace TransLogWebApp.Capture;
 /// The phone's side of capture:
 /// <list type="bullet">
 /// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
-/// <item><c>POST /api/driver/media</c> (upload key): one photo or text note (part 6c) with its details. Sending the same item again is fine.</item>
+/// <item><c>POST /api/driver/media</c> (upload key): one photo or text note (part 6c) with its details and an optional quick pick (part 6d). Sending the same item again is fine.</item>
 /// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
 /// <item><c>GET /api/driver/media/recent</c> (logged in as a driver): his own items of the last 7 days.</item>
 /// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview), for the office and the driver himself.</item>
@@ -78,6 +78,7 @@ public static class MediaEndpoints
                     Vehicle = m.Vehicle != null ? m.Vehicle.RegistrationNo : null,
                     Gallery = m.Source == MediaSource.Gallery,
                     Text = m.ContextText,
+                    Pick = m.QuickPickText,
                     m.Kind,
                 })
                 .ToListAsync();
@@ -93,6 +94,7 @@ public static class MediaEndpoints
                 vehicle = r.Vehicle,
                 gallery = r.Gallery,
                 text = r.Text,
+                pick = r.Pick,
                 kind = r.Kind == MediaKind.Text ? "text" : "photo",
             });
             return Results.Json(new { items });
@@ -152,9 +154,12 @@ public static class MediaEndpoints
         byte[]? photo = null, thumb = null;
         (int Width, int Height)? size = null;
         string? text = UploadKeys.Cut(form["text"], MaxTextLength);
+        // Part 6d: an optional quick pick of the same kind (photo or text).
+        var pick = await QuickPicks.ResolveAsync(db, owner.CompanyId, isText ? MediaKind.Text : MediaKind.Photo, form["quickPickId"]);
         if (isText)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            // A text note is its text, its quick pick, or both.
+            if (string.IsNullOrWhiteSpace(text) && pick is null)
                 return Bad("The note is empty.");
         }
         else
@@ -218,6 +223,8 @@ public static class MediaEndpoints
             ExifLng = isText ? null : Lng(form["exifLng"]),
             UploadedAt = now,
             ContextText = string.IsNullOrWhiteSpace(text) ? null : text,
+            QuickPickId = pick?.Id,
+            QuickPickText = pick?.Text,
             Status = MediaStatus.New,
             AppVersion = UploadKeys.Cut(form["appVersion"], 40),
             UploadKeyId = owner.KeyId,
@@ -255,6 +262,19 @@ public static class MediaEndpoints
             if (other is long otherId)
                 return Results.Json(new { id = otherId, duplicate = true });
             throw;
+        }
+
+        // Part 6d: count the pick for the driver's own order (only for a new item, never for a resend).
+        if (pick is not null)
+        {
+            try
+            {
+                await QuickPicks.RecordUseAsync(db, pick.Value.Id, owner.UserId, now);
+            }
+            catch (Exception ex)
+            {
+                logs.CreateLogger("Media").LogWarning(ex, "Could not count quick pick {Pick} for media {Id}.", pick.Value.Id, m.Id);
+            }
         }
 
         try

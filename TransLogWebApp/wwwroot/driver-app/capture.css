@@ -83,3 +83,15 @@ body.tl-noscroll { overflow: hidden; }
 }
 .tl-ring::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #FB923C; }
 @keyframes tl-ring { 0% { transform: scale(1.5); opacity: 0; } 15% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
+
+/* Part 6d: quick picks. Yellow = picked. In the list, the pick shows as a small yellow label. */
+.tl-picks { display: flex; flex-wrap: wrap; gap: .45rem; }
+.tl-picks-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tl-picks-row::-webkit-scrollbar { display: none; }
+.tl-pick {
+    flex: 0 0 auto; border-radius: 2rem; padding: .4rem .9rem; min-height: 2.5rem;
+    border: 1px solid rgba(255, 255, 255, .35); background: transparent; color: #fff; font-weight: 600; font-size: .95rem; white-space: nowrap;
+}
+.tl-pick[aria-pressed="true"] { background: #FBBF24; border-color: #FBBF24; color: #000; }
+.tl-mpick { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+    background: #FBBF24; color: #000; border-radius: 2rem; padding: 0 .55rem; font-size: .75rem; font-weight: 700; }

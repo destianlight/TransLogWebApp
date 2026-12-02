@@ -7,6 +7,7 @@
 //   photo (Blob, dropped once sent), thumb (Blob, kept 7 days for the offline list), key (upload key of the driver who took it)
 //   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
 //   savedAt (ms), serverId, noVehicle, sentAt (ISO), error
+//   quickPickId, quickPick (part 6d: the pick's id and its text, for the list)
 (function (g) {
     'use strict';
 
@@ -14,7 +15,7 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = '6c';
+    var APP_VERSION = '6d';
 
     // ---- Database ----
     var dbp = null;
@@ -153,6 +154,7 @@
         f.append('capturedAt', r.capturedAt);
         f.append('appVersion', APP_VERSION);
         if (r.text) f.append('text', r.text);
+        if (r.quickPickId) f.append('quickPickId', r.quickPickId);   // part 6d
         var p = r.gps;
         if (p) {
             f.append('lat', p.lat);

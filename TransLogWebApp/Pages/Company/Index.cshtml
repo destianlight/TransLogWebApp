@@ -32,6 +32,13 @@
                         <p class="small text-body-secondary mb-0">Your drivers, their phone logins and photos.</p>
                     </a>
                 </div>
+                <div class="col-md-4">
+                    <a class="tl-card tl-card-link d-block h-100" href="/company/quickpicks">
+                        <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#tags"></use></svg>
+                        <h2 class="h6 mt-2">Quick picks</h2>
+                        <p class="small text-body-secondary mb-0">Short labels drivers can tap on a photo or note instead of typing.</p>
+                    </a>
+                </div>
             }
             @if (User.IsInRole(Roles.Owner))
             {
@@ -47,7 +54,7 @@
                 <a class="tl-card tl-card-link d-block h-100" href="/company/media">
                     <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg>
                     <h2 class="h6 mt-2">Media</h2>
-                    <p class="small text-body-secondary mb-0">Photos your drivers sent, with time, place and vehicle.</p>
+                    <p class="small text-body-secondary mb-0">Photos and notes your drivers sent, with time, place and vehicle.</p>
                 </a>
             </div>
             <div class="col-md-4">

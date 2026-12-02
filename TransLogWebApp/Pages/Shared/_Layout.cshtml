@@ -97,6 +97,7 @@
                                 if (User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Manager))
                                 {
                                     <li class="nav-item"><a class="nav-link tl-navlink @On("/company/drivers")" href="/company/drivers"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-vcard"></use></svg> Drivers</a></li>
+                                    <li class="nav-item"><a class="nav-link tl-navlink @On("/company/quickpicks")" href="/company/quickpicks"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#tags"></use></svg> Quick picks</a></li>
                                 }
                                 if (User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin))
                                 {

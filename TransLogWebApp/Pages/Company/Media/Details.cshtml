@@ -34,7 +34,14 @@
                         <div class="small text-body-secondary mb-1">
                             <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text note
                         </div>
-                        <div class="fs-5" style="white-space: pre-wrap">@m.Text</div>
+                        @if (m.Pick != null)
+                        {
+                            <div class="mb-2"><span class="badge rounded-pill text-bg-warning fs-6">@m.Pick</span></div>
+                        }
+                        @if (!string.IsNullOrEmpty(m.Text))
+                        {
+                            <div class="fs-5" style="white-space: pre-wrap">@m.Text</div>
+                        }
                     </div>
                 }
                 else
@@ -55,11 +62,16 @@
             <div class="col-lg-5">
                 <h1 class="tl-h2 mb-1">@(m.Vehicle ?? "No vehicle")</h1>
                 <p class="text-body-secondary mb-3">@m.Driver · @DetailsModel.Sa(m.CapturedAt)</p>
+                @if (m.Pick != null && m.Kind != MediaKind.Text)
+                {
+                    <p class="mb-3"><span class="badge rounded-pill text-bg-warning fs-6">@m.Pick</span></p>
+                }
 
                 <table class="table table-sm small align-middle">
                     <tbody>
                         <tr><th class="fw-normal text-body-secondary">Taken</th><td>@DetailsModel.Sa(m.CapturedAt)</td></tr>
                         <tr><th class="fw-normal text-body-secondary">Received</th><td>@DetailsModel.Sa(m.UploadedAt)</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">Quick pick</th><td>@(m.Pick ?? "-")</td></tr>
                         <tr><th class="fw-normal text-body-secondary">Kind</th><td>@(m.Kind == MediaKind.Text ? "Text note" : "Photo")</td></tr>
                         @if (m.Kind != MediaKind.Text)
                         {

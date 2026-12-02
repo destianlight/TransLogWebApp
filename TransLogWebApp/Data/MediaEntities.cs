@@ -111,6 +111,14 @@ public class Media
     /// <summary>Text the driver typed with it. For a text note (Kind = Text) this is the note itself.</summary>
     public string? ContextText { get; set; }
 
+    /// <summary>Part 6d: the quick pick the driver tapped (optional). Empty when he picked none.</summary>
+    public int? QuickPickId { get; set; }
+
+    public QuickPick? QuickPick { get; set; }
+
+    /// <summary>Part 6d: the pick's text as it was when the driver tapped it (a later rename never changes this item).</summary>
+    public string? QuickPickText { get; set; }
+
     /// <summary>Part 6c, for voice notes and videos later: length in seconds.</summary>
     public double? DurationSec { get; set; }
 

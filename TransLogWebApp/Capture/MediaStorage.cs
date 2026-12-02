@@ -63,6 +63,8 @@ public class MediaStorage(IConfiguration config, IWebHostEnvironment env)
             m.ExifLng,
             m.UploadedAt,
             m.ContextText,
+            m.QuickPickId,
+            m.QuickPickText,
             m.DurationSec,
             m.AppVersion,
         };

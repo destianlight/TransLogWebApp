@@ -1,0 +1,118 @@
+@page "/company/quickpicks"
+@model TransLogWebApp.Pages.Company.QuickPicksModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Quick picks";
+    ViewData["Area"] = "company";
+    var kindName = QuickPicksModel.KindName(Model.MediaKind);
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 760px">
+        <h1 class="tl-h2 mb-1">Quick picks</h1>
+        <p class="text-body-secondary small mb-4">
+            Short labels your drivers can tap instead of typing, like "Refuel" or "Loading". Picking one is always optional.
+            Each driver sees his own most used picks first. A pick is never deleted: retire it to take it off the phones.
+        </p>
+
+        <ul class="nav nav-pills mb-4">
+            @foreach (var k in QuickPick.Kinds)
+            {
+                var on = k == Model.MediaKind;
+                <li class="nav-item">
+                    <a class="nav-link @(on ? "active" : "")" aria-current="@(on ? "page" : null)" href="/company/quickpicks?kind=@QuickPicksModel.KindName(k)">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#@(k == MediaKind.Text ? "chat-square-text" : k == MediaKind.Video ? "camera-video-fill" : "camera-fill")"></use></svg>
+                        @QuickPicksModel.KindLabel(k)
+                    </a>
+                </li>
+            }
+        </ul>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-warning">@Model.Error</div>
+        }
+        @if (Model.MediaKind == MediaKind.Video)
+        {
+            <p class="small text-body-secondary">Video capture comes in a later part. Picks you add here are ready for it.</p>
+        }
+
+        <form method="post" asp-page-handler="Add" class="tl-card mb-4">
+            <input type="hidden" name="Kind" value="@kindName" />
+            <label class="form-label fw-semibold" for="newText">New @QuickPicksModel.KindLabel(Model.MediaKind).ToLowerInvariant() pick</label>
+            <div class="d-flex gap-2">
+                <input class="form-control" id="newText" name="NewText" maxlength="@QuickPick.MaxText" autocomplete="off" placeholder="e.g. Refuel" value="@Model.NewText" />
+                <button type="submit" class="btn btn-tl px-4">Add</button>
+            </div>
+            <div class="form-text">At most @QuickPick.MaxText characters, and @QuickPick.MaxActivePerKind picks per list.</div>
+        </form>
+
+        <h2 class="h5 mb-2">On the phones <span class="text-body-secondary fw-normal">(@Model.Active.Count)</span></h2>
+        @if (Model.Active.Count == 0)
+        {
+            <div class="tl-card mb-4"><p class="mb-0">No picks yet. Drivers see no pick buttons until you add some.</p></div>
+        }
+        else
+        {
+            <div class="d-grid gap-2 mb-4">
+                @foreach (var r in Model.Active)
+                {
+                    <div class="tl-card py-2">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div>
+                                <span class="badge rounded-pill text-bg-secondary fs-6 fw-semibold">@r.Text</span>
+                                <span class="small text-body-secondary ms-2">
+                                    @(r.Uses == 1 ? "used once" : $"used {r.Uses} times")
+                                    @* South Africa has no daylight saving: always UTC+2. *@
+                                    @if (r.LastUsedAt is DateTime last)
+                                    {
+                                        <text>· last @last.AddHours(2).ToString("d MMM HH:mm")</text>
+                                    }
+                                </span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#rn@(r.Id)" aria-expanded="false" aria-controls="rn@(r.Id)">Rename</button>
+                                <form method="post" asp-page-handler="Retire" asp-route-id="@r.Id">
+                                    <input type="hidden" name="Kind" value="@kindName" />
+                                    <button class="btn btn-sm btn-outline-danger" type="submit">Retire</button>
+                                </form>
+                            </div>
+                        </div>
+                        <div class="collapse" id="rn@(r.Id)">
+                            <form method="post" asp-page-handler="Rename" asp-route-id="@r.Id" class="d-flex gap-2 mt-2">
+                                <input type="hidden" name="Kind" value="@kindName" />
+                                <input class="form-control form-control-sm" name="text" value="@r.Text" maxlength="@QuickPick.MaxText" aria-label="New name for @r.Text" autocomplete="off" />
+                                <button class="btn btn-sm btn-tl" type="submit">Save</button>
+                            </form>
+                            <div class="form-text">Items already sent keep the old name.</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (Model.Retired.Count > 0)
+        {
+            <h2 class="h5 mb-2">Retired <span class="text-body-secondary fw-normal">(@Model.Retired.Count)</span></h2>
+            <div class="d-grid gap-2">
+                @foreach (var r in Model.Retired)
+                {
+                    <div class="tl-card py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <span class="text-decoration-line-through text-body-secondary">@r.Text</span>
+                            <span class="small text-body-secondary ms-2">@(r.Uses == 1 ? "used once" : $"used {r.Uses} times")</span>
+                        </div>
+                        <form method="post" asp-page-handler="Restore" asp-route-id="@r.Id">
+                            <input type="hidden" name="Kind" value="@kindName" />
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Bring back</button>
+                        </form>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>

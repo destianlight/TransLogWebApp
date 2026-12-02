@@ -1,4 +1,4 @@
-// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes.
+// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes. Part 6d: quick picks.
 // Every photo is saved on the phone (queue.js, IndexedDB) the moment the driver taps Send, then sent when there is
 // signal: by this page (on open, when signal returns, every 30 s) and by the service worker (Background Sync).
 (function () {
@@ -80,7 +80,54 @@
             try { localStorage.setItem(ME_KEY, JSON.stringify(d)); } catch (e) { }
             TLQ.checkOwner(d.id).catch(function () { });
             applyVehicle();
+            loadPicks();
         }).catch(function () { });
+    }
+
+    // ---- Part 6d: quick picks. Optional, one per item, tap again to unpick. Kept on the phone for offline use. ----
+    var PICKS_KEY = 'tl.driver.picks';
+    var picks = { photo: [], video: [], text: [] };
+    var rvPick = null, txPick = null;   // { id, text } or null
+
+    function cachedPicks() {
+        try {
+            var c = JSON.parse(localStorage.getItem(PICKS_KEY));
+            // Never another driver's list (another login on this phone).
+            if (c && c.picks && (!me || !c.userId || c.userId === me.id)) picks = c.picks;
+        } catch (e) { }
+    }
+
+    function loadPicks() {
+        return fetch('/api/driver/quickpicks', {
+            credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
+            if (!p) return;
+            picks = p;
+            try { localStorage.setItem(PICKS_KEY, JSON.stringify({ userId: me && me.id, picks: p })); } catch (e) { }
+            if (view === 'viewReview') drawReviewPicks();
+            if (view === 'viewText') drawTextPicks();
+        }).catch(function () { });
+    }
+
+    function drawPicks(boxId, list, selected, onPick) {
+        var box = $(boxId);
+        box.textContent = '';
+        list = list || [];
+        box.hidden = list.length === 0;   // no picks set up by the office: no row at all
+        list.forEach(function (p) {
+            var on = !!selected && selected.id === p.id;
+            var b = el('button', 'tl-pick', p.text);
+            b.type = 'button';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.addEventListener('click', function () { onPick(on ? null : { id: p.id, text: p.text }); });
+            box.appendChild(b);
+        });
+    }
+    function drawReviewPicks() {
+        drawPicks('rvPicks', picks.photo, rvPick, function (p) { rvPick = p; drawReviewPicks(); });
+    }
+    function drawTextPicks() {
+        drawPicks('txPicks', picks.text, txPick, function (p) { txPick = p; drawTextPicks(); textChanged(); });
     }
 
     // ---- Views ----
@@ -98,6 +145,8 @@
         blockedFor = 'viewText';
         if (!hasVehicle()) { show('viewBlocked'); return; }
         $('txText').value = '';
+        txPick = null;
+        drawTextPicks();
         $('txError').hidden = true;
         textChanged();
         show('viewText');
@@ -396,6 +445,8 @@
         current = item;
         $('rvImg').src = item.photoUrl;
         $('rvText').value = '';
+        rvPick = null;
+        drawReviewPicks();
         $('rvError').hidden = true;
         $('send').disabled = false;
         show('viewReview');
@@ -468,6 +519,8 @@
             source: item.source,
             capturedAt: item.capturedAt,
             text: $('rvText').value.trim() || null,
+            quickPickId: rvPick ? rvPick.id : null,
+            quickPick: rvPick ? rvPick.text : null,
             gps: item.gps,
             gpsPending: !!item.waitingGps,
             exif: item.exif,
@@ -506,7 +559,7 @@
 
     // Only a photo still on the review screen, or a typed note (not saved yet), is lost when the page closes.
     window.addEventListener('beforeunload', function (e) {
-        if (current || (view === 'viewText' && $('txText').value.trim())) { e.preventDefault(); e.returnValue = ''; }
+        if (current || (view === 'viewText' && ($('txText').value.trim() || txPick))) { e.preventDefault(); e.returnValue = ''; }
     });
 
     // Decision B1: ask Android to keep our storage when space runs low (no question is shown to the driver).
@@ -525,7 +578,8 @@
     function textChanged() {
         var n = $('txText').value.length;
         $('txCount').textContent = n + ' / 2000';
-        $('txSend').disabled = txSending || $('txText').value.trim().length === 0;
+        // Part 6d: a note is its text, its quick pick, or both.
+        $('txSend').disabled = txSending || ($('txText').value.trim().length === 0 && !txPick);
         textGps();
     }
     $('txText').addEventListener('input', textChanged);
@@ -544,12 +598,14 @@
 
     $('txCancel').addEventListener('click', function () {
         $('txText').value = '';
+        txPick = null;
         show('viewList');
     });
 
     $('txSend').addEventListener('click', async function () {
         var text = $('txText').value.trim();
-        if (!text || txSending) return;
+        var pick = txPick;
+        if ((!text && !pick) || txSending) return;
         txSending = true;
         $('txSend').disabled = true;
         var gps = freshFix();
@@ -559,7 +615,9 @@
             state: 'waiting',
             source: 'camera',
             capturedAt: new Date().toISOString(),
-            text: text,
+            text: text || null,
+            quickPickId: pick ? pick.id : null,
+            quickPick: pick ? pick.text : null,
             gps: plain(gps),
             gpsPending: !gps,
             exif: null,
@@ -580,6 +638,7 @@
         }
         txSending = false;
         $('txText').value = '';
+        txPick = null;
         askPersist();
         if (!gps) {
             nextFix(GPS_WAIT_MS).then(function (p) {
@@ -659,7 +718,7 @@
                 if (r.state === 'waiting') waiting++;
                 if (!thumbUrls[r.clientId] && r.thumb) thumbUrls[r.clientId] = URL.createObjectURL(r.thumb);
                 rows.push({
-                    rec: r, kind: r.kind || 'photo', time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text,
+                    rec: r, kind: r.kind || 'photo', time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text, pick: r.quickPick,
                     hasGps: !!r.gps || r.gpsPending, noVehicle: !!r.noVehicle, gallery: r.source === 'gallery'
                 });
             });
@@ -673,7 +732,7 @@
                 rows.push({
                     id: s.id, kind: s.kind || 'photo', time: new Date(s.capturedAt),
                     thumb: isText ? null : '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
-                    text: s.text, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
+                    text: s.text, pick: s.pick, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
                 });
             });
             rows.sort(function (a, b) { return b.time - a.time; });
@@ -718,6 +777,7 @@
 
         var mid = el('div', 'flex-grow-1 min-w-0');
         mid.appendChild(el('div', 'fw-semibold', when(r.time)));
+        if (r.pick) { var pk = el('div'); pk.appendChild(el('span', 'tl-mpick', r.pick)); mid.appendChild(pk); }
         if (r.text) mid.appendChild(el('div', isText ? 'tl-mtext' : 'small text-secondary text-truncate', r.text));
         var tags = el('div', 'tl-mtags');
         if (!r.hasGps) tags.appendChild(tag('geo-alt-fill', 'No GPS', 'text-warning'));
@@ -826,6 +886,7 @@
         sendNow();
         TLQ.countWaiting().then(function (n) { if (n > 0) TLQ.requestSync(); }).catch(function () { });
     }
+    cachedPicks();
     if (me) {
         TLQ.checkOwner(me.id).catch(function () { });
         start();

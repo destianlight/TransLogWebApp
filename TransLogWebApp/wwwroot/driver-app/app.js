@@ -115,12 +115,22 @@
             render(d);
             setNote('');
             setOffline(false, true);
+            loadPicks(d.id);
         }).catch(function () {
             var has = !!load();
             setOffline(true, has);
             if (!has) setNote('');
         });
     }
+    // Part 6d: keep the company's quick picks on the phone, so the camera and text note have them offline.
+    function loadPicks(userId) {
+        fetch('/api/driver/quickpicks', {
+            credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
+            if (p) try { localStorage.setItem('tl.driver.picks', JSON.stringify({ userId: userId, picks: p })); } catch (e) { }
+        }).catch(function () { });
+    }
+
     refresh();
     sendWaiting();
     window.addEventListener('online', function () { refresh(); sendWaiting(); });

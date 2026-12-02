@@ -60,7 +60,7 @@
                             @if (r.Kind == MediaKind.Text)
                             {
                                 @* Part 6c: a text note shows its text where a photo would be. *@
-                                <div class="p-3 small" style="aspect-ratio: 4 / 3; overflow: hidden; background: var(--bs-secondary-bg); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical"><svg class="bi me-1" aria-label="Text note"><use href="/images/icons.svg#chat-square-text"></use></svg>@r.Text</div>
+                                <div class="p-3 small" style="aspect-ratio: 4 / 3; overflow: hidden; background: var(--bs-secondary-bg); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical"><svg class="bi me-1" aria-label="Text note"><use href="/images/icons.svg#chat-square-text"></use></svg>@if (r.Pick != null){<span class="badge rounded-pill text-bg-warning me-1">@r.Pick</span>}@r.Text</div>
                             }
                             else
                             {
@@ -69,6 +69,10 @@
                             }
                             <div class="p-2 small">
                                 <div class="fw-semibold">@(r.Vehicle ?? "No vehicle")</div>
+                                @if (r.Pick != null && r.Kind != MediaKind.Text)
+                                {
+                                    <div><span class="badge rounded-pill text-bg-warning">@r.Pick</span></div>
+                                }
                                 <div class="text-body-secondary">@r.Driver</div>
                                 <div class="d-flex justify-content-between align-items-center">
                                     <span>@r.CapturedAt.AddHours(2).ToString("d MMM HH:mm")</span>

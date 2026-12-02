@@ -131,6 +131,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/Company/Drivers", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Links", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Settings", Policies.CompanyOwner);
+    o.Conventions.AuthorizePage("/Company/QuickPicks", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Vehicles/New", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Vehicles/Edit", Policies.FleetEdit);
     o.Conventions.AuthorizeFolder("/Driver", Policies.DriverMember);
@@ -180,4 +181,5 @@ app.MapRazorPages();
 TransLogWebApp.Storage.PhotoFiles.Map(app);
 TransLogWebApp.Pwa.DriverAppEndpoints.Map(app);
 TransLogWebApp.Capture.MediaEndpoints.Map(app);
+TransLogWebApp.Capture.QuickPicks.Map(app);
 app.Run();

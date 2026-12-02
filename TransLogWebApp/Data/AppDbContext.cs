@@ -18,6 +18,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<UploadKey> UploadKeys => Set<UploadKey>();
 
+    public DbSet<QuickPick> QuickPicks => Set<QuickPick>();
+
+    public DbSet<QuickPickUsage> QuickPickUsages => Set<QuickPickUsage>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -63,6 +67,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             m.Property(x => x.ContentType).HasMaxLength(50);
             m.Property(x => x.ContextText).HasMaxLength(2000);
             m.Property(x => x.AppVersion).HasMaxLength(40);
+            // Part 6d: picks are never deleted, so the link always holds.
+            m.HasOne(x => x.QuickPick).WithMany().HasForeignKey(x => x.QuickPickId).OnDelete(DeleteBehavior.Restrict);
+            m.Property(x => x.QuickPickText).HasMaxLength(QuickPick.MaxText);
+        });
+
+        // Part 6d: quick picks, one list per company and media kind.
+        b.Entity<QuickPick>(q =>
+        {
+            q.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            q.Property(x => x.Text).HasMaxLength(QuickPick.MaxText);
+            q.HasIndex(x => new { x.CompanyId, x.Kind, x.Text }).IsUnique();
+        });
+
+        b.Entity<QuickPickUsage>(u =>
+        {
+            u.HasKey(x => new { x.QuickPickId, x.DriverId });
+            u.HasOne(x => x.QuickPick).WithMany().HasForeignKey(x => x.QuickPickId).OnDelete(DeleteBehavior.Cascade);
+            u.HasIndex(x => x.DriverId);
         });
 
         b.Entity<UploadKey>(k =>
