@@ -488,6 +488,13 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
+                    b.Property<int?>("QuickPickId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("QuickPickText")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<int>("Source")
                         .HasColumnType("int");
 
@@ -512,6 +519,8 @@ namespace TransLogWebApp.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("QuickPickId");
+
                     b.HasIndex("CompanyId", "CapturedAt");
 
                     b.HasIndex("DriverId", "ClientId")
@@ -520,6 +529,63 @@ namespace TransLogWebApp.Data.Migrations
                     b.HasIndex("VehicleId", "CapturedAt");
 
                     b.ToTable("Media");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.QuickPick", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedById")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Kind", "Text")
+                        .IsUnique();
+
+                    b.ToTable("QuickPicks");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.QuickPickUsage", b =>
+                {
+                    b.Property<int>("QuickPickId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DriverId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("QuickPickId", "DriverId");
+
+                    b.HasIndex("DriverId");
+
+                    b.ToTable("QuickPickUsages");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.UploadKey", b =>
@@ -709,6 +775,11 @@ namespace TransLogWebApp.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TransLogWebApp.Data.QuickPick", "QuickPick")
+                        .WithMany()
+                        .HasForeignKey("QuickPickId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TransLogWebApp.Data.Vehicle", "Vehicle")
                         .WithMany()
                         .HasForeignKey("VehicleId")
@@ -716,7 +787,31 @@ namespace TransLogWebApp.Data.Migrations
 
                     b.Navigation("Driver");
 
+                    b.Navigation("QuickPick");
+
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.QuickPick", b =>
+                {
+                    b.HasOne("TransLogWebApp.Data.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.QuickPickUsage", b =>
+                {
+                    b.HasOne("TransLogWebApp.Data.QuickPick", "QuickPick")
+                        .WithMany()
+                        .HasForeignKey("QuickPickId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("QuickPick");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.UploadKey", b =>
