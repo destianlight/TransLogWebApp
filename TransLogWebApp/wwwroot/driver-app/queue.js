@@ -3,6 +3,7 @@
 //
 // One record per item (photo, or text note from part 6c), key clientId:
 //   kind: 'photo' (also when missing: items saved before 6c) | 'text' (no photo or thumb, the note is in text)
+//         | 'voice' (part 6e: audio Blob as the phone recorded it, duration in seconds; no thumb)
 //   state: 'waiting' (not on the server yet) | 'sent' | 'rejected' (the server said no; only Delete helps)
 //   photo (Blob, dropped once sent), thumb (Blob, kept 7 days for the offline list), key (upload key of the driver who took it)
 //   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
@@ -15,7 +16,7 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = '6d';
+    var APP_VERSION = '6e';
 
     // ---- Database ----
     var dbp = null;
@@ -173,6 +174,12 @@
         }
         if (r.photo) f.append('file', r.photo, 'photo.jpg');
         if (r.thumb) f.append('thumb', r.thumb, 'thumb.jpg');
+        if (r.audio) {
+            // Part 6e: sent as recorded (WebM on Android, MP4 on iPhone); the server reads the type from the bytes.
+            var t = r.audio.type || '';
+            f.append('file', r.audio, 'voice.' + (t.indexOf('mp4') >= 0 ? 'm4a' : t.indexOf('ogg') >= 0 ? 'ogg' : 'webm'));
+            if (r.duration) f.append('duration', r.duration);
+        }
         return f;
     }
 
@@ -243,7 +250,7 @@
             }
             if (res.ok) {
                 await update(r.clientId, {
-                    state: 'sent', photo: null, serverId: res.id, noVehicle: res.noVehicle,
+                    state: 'sent', photo: null, audio: null, serverId: res.id, noVehicle: res.noVehicle,
                     sentAt: new Date().toISOString(), error: null, gpsPending: false
                 }, true);
                 out.sent++;

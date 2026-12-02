@@ -12,7 +12,7 @@ public class IndexModel(AppDbContext db) : PageModel
 {
     public const int PageSize = 48;
 
-    public record Row(long Id, MediaKind Kind, bool HasThumb, DateTime CapturedAt, string Driver, string? Vehicle, MediaSource Source, bool HasGps, string? Text, string? Pick);
+    public record Row(long Id, MediaKind Kind, bool HasThumb, DateTime CapturedAt, string Driver, string? Vehicle, MediaSource Source, bool HasGps, string? Text, string? Pick, double? DurationSec);
 
     public List<Row> Rows { get; private set; } = [];
 
@@ -72,7 +72,8 @@ public class IndexModel(AppDbContext db) : PageModel
                 m.Source,
                 m.CapturedLat != null,
                 m.ContextText,
-                m.QuickPickText))
+                m.QuickPickText,
+                m.DurationSec))
             .ToListAsync();
         HasMore = rows.Count > PageSize;
         Rows = rows.Take(PageSize).ToList();
@@ -93,6 +94,15 @@ public class IndexModel(AppDbContext db) : PageModel
             .Select(x => new SelectListItem(x.RegistrationNo, x.Id.ToString()))
             .ToListAsync();
         return Page();
+    }
+
+    /// <summary>Part 6e: a voice note's length as m:ss ("-" when unknown).</summary>
+    public static string Length(double? seconds)
+    {
+        if (seconds is not double sec || sec <= 0)
+            return "-";
+        var whole = (int)Math.Round(sec);
+        return $"{whole / 60}:{whole % 60:00}";
     }
 
     /// <summary>The address of another page of results with the same filters.</summary>

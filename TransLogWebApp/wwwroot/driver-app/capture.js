@@ -1,4 +1,4 @@
-// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes. Part 6d: quick picks.
+// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes. Part 6d: quick picks. Part 6e: voice notes.
 // Every photo is saved on the phone (queue.js, IndexedDB) the moment the driver taps Send, then sent when there is
 // signal: by this page (on open, when signal returns, every 30 s) and by the service worker (Background Sync).
 (function () {
@@ -58,12 +58,13 @@
         $('vehicleText').textContent = hasVehicle() ? me.vehicle : 'No vehicle';
         $('another').disabled = !hasVehicle();
         $('anotherText').disabled = !hasVehicle();
+        $('anotherVoice').disabled = !hasVehicle();
         var canChoose = !!(me && me.canChoose);
         $('blockedLink').hidden = !canChoose;
         $('blockedText').textContent = canChoose
             ? 'Everything you send is saved with your vehicle. Choose yours first.'
             : 'Everything you send is saved with your vehicle. Ask your office to link one to you.';
-        if (!hasVehicle() && (view === 'viewCamera' || view === 'viewText')) { blockedFor = view; show('viewBlocked'); }
+        if (!hasVehicle() && (view === 'viewCamera' || view === 'viewText' || view === 'viewVoice')) { blockedFor = view; show('viewBlocked'); }
         else if (hasVehicle() && view === 'viewBlocked') show(blockedFor || 'viewCamera');
     }
 
@@ -132,12 +133,14 @@
 
     // ---- Views ----
     var view = null, blockedFor = null;
-    var VIEWS = ['viewBlocked', 'viewList', 'viewCamera', 'viewReview', 'viewText'];
+    var VIEWS = ['viewBlocked', 'viewList', 'viewCamera', 'viewReview', 'viewText', 'viewVoice'];
     function show(id) {
         view = id;
         VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
         document.body.classList.toggle('tl-noscroll', id === 'viewCamera' || id === 'viewReview');
         if (id === 'viewCamera') startCamera(); else stopCamera();
+        if (id !== 'viewVoice') voiceReset();   // part 6e: never leave the microphone on
+        if (id !== 'viewList') stopListAudio();
         if (id === 'viewList') { render(); loadList(); }
     }
     function openCamera() { blockedFor = 'viewCamera'; show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
@@ -160,6 +163,7 @@
     });
     $('another').addEventListener('click', openCamera);
     $('anotherText').addEventListener('click', openText);
+    $('anotherVoice').addEventListener('click', function () { openVoice(); });
 
     // ---- GPS: watched while the page is open, so a fix is usually ready at the shutter ----
     var fix = null, gpsError = null, watchId = null, fixWaiters = [];
@@ -559,7 +563,8 @@
 
     // Only a photo still on the review screen, or a typed note (not saved yet), is lost when the page closes.
     window.addEventListener('beforeunload', function (e) {
-        if (current || (view === 'viewText' && ($('txText').value.trim() || txPick))) { e.preventDefault(); e.returnValue = ''; }
+        if (current || (view === 'viewText' && ($('txText').value.trim() || txPick)) ||
+            (view === 'viewVoice' && (vc.blob || vc.rec))) { e.preventDefault(); e.returnValue = ''; }
     });
 
     // Decision B1: ask Android to keep our storage when space runs low (no question is shown to the driver).
@@ -650,6 +655,245 @@
         TLQ.requestSync();
     });
 
+
+    // ---- Part 6e: voice note ----
+    // Tap to record, tap to stop (stops by itself at 2 minutes), listen, record again or Send. The recording is kept
+    // as the phone makes it (WebM/Opus on Android, MP4/AAC on iPhone). The position is the one at the start, or at
+    // Send, or it waits up to 10 s after Send like a text note.
+    var VOICE_MAX_S = 120;
+    var vc = { rec: null, stream: null, chunks: [], start: 0, timer: null, blob: null, url: null, duration: 0, at: null, gps: null, sending: false };
+
+    function voiceType() {
+        if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+        var list = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'];
+        for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
+        return '';
+    }
+    function fmtLen(sec) {
+        var s = Math.max(0, Math.round(sec || 0));
+        return Math.floor(s / 60) + ':' + pad(s % 60);
+    }
+    function voiceError(text) {
+        $('vcError').textContent = text || '';
+        $('vcError').hidden = !text;
+    }
+    function voiceUi(state) {
+        // state: 'idle' | 'rec' | 'done'
+        var b = $('vcRec');
+        b.hidden = state === 'done';
+        b.classList.toggle('on', state === 'rec');
+        b.setAttribute('aria-label', state === 'rec' ? 'Stop recording' : 'Start recording');
+        b.innerHTML = icon(state === 'rec' ? 'stop-fill' : 'mic-fill');
+        $('vcHint').textContent = state === 'rec' ? 'Recording… tap to stop.'
+            : state === 'done' ? 'Listen, then Send or record again.' : 'Tap the button to start. Up to ' + VOICE_MAX_S / 60 + ' minutes.';
+        $('vcAudio').hidden = state !== 'done';
+        $('vcRedo').hidden = state !== 'done';
+        $('vcSend').disabled = state !== 'done' || vc.sending;
+    }
+    function voiceTick() {
+        var sec = (Date.now() - vc.start) / 1000;
+        $('vcTime').textContent = fmtLen(Math.floor(sec));
+        $('vcBar').style.width = Math.min(100, sec / VOICE_MAX_S * 100) + '%';
+        if (sec >= VOICE_MAX_S) voiceStop();
+    }
+
+    // Drops the recorder, the microphone and any recording not sent yet.
+    function voiceReset() {
+        clearInterval(vc.timer);
+        if (vc.rec) {
+            vc.rec.ondataavailable = null;
+            vc.rec.onstop = null;
+            try { if (vc.rec.state !== 'inactive') vc.rec.stop(); } catch (e) { }
+        }
+        if (vc.stream) vc.stream.getTracks().forEach(function (t) { t.stop(); });
+        if (vc.url) URL.revokeObjectURL(vc.url);
+        var a = $('vcAudio');
+        a.pause();
+        a.removeAttribute('src');
+        vc.rec = null; vc.stream = null; vc.chunks = []; vc.blob = null; vc.url = null; vc.duration = 0; vc.at = null; vc.gps = null;
+        $('vcTime').textContent = '0:00';
+        $('vcBar').style.width = '0';
+        voiceError(null);
+        voiceUi('idle');
+    }
+
+    function openVoice() {
+        blockedFor = 'viewVoice';
+        if (!hasVehicle()) { show('viewBlocked'); return; }
+        show('viewVoice');
+        voiceReset();
+        voiceGps();
+    }
+
+    async function voiceStart() {
+        voiceError(null);
+        if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            voiceError('This phone cannot record in the app. Type a text note instead.');
+            return;
+        }
+        $('vcRec').disabled = true;
+        try {
+            var stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        } catch (e) {
+            $('vcRec').disabled = false;
+            voiceError(e && e.name === 'NotAllowedError'
+                ? 'The microphone is blocked for TransLog. Allow it in the phone settings.'
+                : 'The microphone did not start. Close other apps that use it and try again.');
+            return;
+        }
+        $('vcRec').disabled = false;
+        if (view !== 'viewVoice' || document.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+        var type = voiceType();
+        var rec;
+        try {
+            rec = type ? new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
+        } catch (e) {
+            try { rec = new MediaRecorder(stream); } catch (e2) {
+                stream.getTracks().forEach(function (t) { t.stop(); });
+                voiceError('This phone cannot record in the app. Type a text note instead.');
+                return;
+            }
+        }
+        vc.stream = stream;
+        vc.rec = rec;
+        vc.chunks = [];
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) vc.chunks.push(e.data); };
+        rec.onstop = voiceStopped;
+        rec.start(1000);
+        vc.start = Date.now();
+        vc.at = new Date();
+        vc.gps = plain(freshFix());
+        voiceUi('rec');
+        clearInterval(vc.timer);
+        vc.timer = setInterval(voiceTick, 250);
+    }
+
+    function voiceStop() {
+        clearInterval(vc.timer);
+        if (vc.rec && vc.rec.state !== 'inactive') {
+            vc.duration = (Date.now() - vc.start) / 1000;
+            try { vc.rec.stop(); } catch (e) { }
+        }
+    }
+
+    function voiceStopped() {
+        var rec = vc.rec;
+        clearInterval(vc.timer);
+        if (!vc.duration) vc.duration = (Date.now() - vc.start) / 1000;   // stopped by the phone, not by the driver
+        if (vc.stream) vc.stream.getTracks().forEach(function (t) { t.stop(); });
+        vc.stream = null;
+        vc.rec = null;
+        var blob = new Blob(vc.chunks, { type: (rec && rec.mimeType) || voiceType() || 'audio/webm' });
+        vc.chunks = [];
+        if (!blob.size || vc.duration < 0.5) {
+            voiceReset();
+            voiceError('Nothing was recorded. Tap the button and speak, then tap again to stop.');
+            return;
+        }
+        vc.blob = blob;
+        vc.url = URL.createObjectURL(blob);
+        $('vcAudio').src = vc.url;
+        $('vcTime').textContent = fmtLen(vc.duration);
+        voiceUi('done');
+    }
+
+    function voiceGps() {
+        var f = freshFix(), box = $('vcGps');
+        if (vc.gps) {
+            box.className = 'small mb-3 tl-gps-text-' + gpsColour(vc.gps.accuracy);
+            box.innerHTML = icon('geo-alt-fill') + ' Position found (±' + Math.round(vc.gps.accuracy) + ' m)';
+        } else if (f) {
+            box.className = 'small mb-3 tl-gps-text-' + gpsColour(f.coords.accuracy);
+            box.innerHTML = icon('geo-alt-fill') + ' GPS ±' + Math.round(f.coords.accuracy) + ' m';
+        } else {
+            box.className = 'small mb-3 tl-gps-text-orange';
+            box.innerHTML = icon('geo-alt-fill') + ' ' + (gpsError ? 'GPS blocked' : 'Looking for GPS…');
+        }
+    }
+    setInterval(function () { if (view === 'viewVoice') voiceGps(); }, 3000);
+
+    $('vcRec').addEventListener('click', function () {
+        if (vc.rec) voiceStop(); else voiceStart();
+    });
+    $('vcRedo').addEventListener('click', function () { voiceReset(); voiceStart(); });
+    $('vcCancel').addEventListener('click', function () { voiceReset(); show('viewList'); });
+
+    $('vcSend').addEventListener('click', async function () {
+        if (!vc.blob || vc.sending) return;
+        vc.sending = true;
+        $('vcSend').disabled = true;
+        var gps = vc.gps || plain(freshFix());
+        var rec = {
+            clientId: uuid(),
+            kind: 'voice',
+            state: 'waiting',
+            source: 'camera',
+            capturedAt: vc.at.toISOString(),
+            text: null,
+            audio: vc.blob,
+            duration: Math.round(vc.duration * 10) / 10,
+            gps: gps,
+            gpsPending: !gps,
+            exif: null,
+            photo: null,
+            thumb: null,
+            savedAt: Date.now(),
+            key: null
+        };
+        try {
+            rec.key = await TLQ.keyForNewItem();
+            await TLQ.add(rec);   // on the phone now
+        } catch (e) {
+            vc.sending = false;
+            voiceUi('done');
+            voiceError('The voice note could not be saved on the phone. Is the phone storage full?');
+            return;
+        }
+        vc.sending = false;
+        askPersist();
+        if (!gps) {
+            nextFix(GPS_WAIT_MS).then(function (p) {
+                return TLQ.update(rec.clientId, { gps: plain(p), gpsPending: false });
+            }).then(sendNow).catch(function () { });
+        }
+        vc.blob = null;   // saved: nothing to lose any more
+        show('viewList');
+        sendNow();
+        TLQ.requestSync();
+    });
+
+    // ---- Part 6e: playing a voice note in the list (one at a time) ----
+    var listAudio = new Audio();
+    var listPlaying = null, listUrl = null;   // the list button that is playing
+    function stopListAudio() {
+        listAudio.pause();
+        listAudio.removeAttribute('src');
+        if (listUrl) { URL.revokeObjectURL(listUrl); listUrl = null; }
+        if (listPlaying) listPlaying.classList.remove('tl-playing');
+        listPlaying = null;
+    }
+    listAudio.addEventListener('ended', stopListAudio);
+    listAudio.addEventListener('error', function () {
+        if (listPlaying && !navigator.onLine) renderNoteText('Offline: this voice note plays again when you have signal.');
+        stopListAudio();
+    });
+    function playVoice(btn, r) {
+        if (listPlaying === btn) { stopListAudio(); return; }
+        stopListAudio();
+        var rec = r.rec;
+        if (rec && rec.audio) {
+            listUrl = URL.createObjectURL(rec.audio);
+            listAudio.src = listUrl;
+        } else if ((rec && rec.serverId) || r.id) {
+            listAudio.src = '/files/media/' + (rec ? rec.serverId : r.id);
+        } else {
+            return;
+        }
+        listPlaying = btn;
+        btn.classList.add('tl-playing');
+        listAudio.play().catch(stopListAudio);
+    }
+
     // ---- Sending (the work is in queue.js) ----
     var lastRun = null, loggedOut = false, sendingId = null;
 
@@ -671,8 +915,15 @@
 
     $('sendNow').addEventListener('click', function () { sendNow(); });
 
+    var extraNote = null;
+    function renderNoteText(text) {
+        extraNote = text;
+        renderNote();
+        setTimeout(function () { if (extraNote === text) { extraNote = null; renderNote(); } }, 6000);
+    }
     function renderNote() {
         var n = $('listNote'), parts = [];
+        if (extraNote) parts.push(extraNote);
         if (!navigator.onLine) parts.push('You are offline. Everything waits on this phone and sends by itself when you have signal.');
         else if (lastRun && lastRun.needLogin || loggedOut) parts.push('Log in again so waiting items can be sent.');
         else if (lastRun && lastRun.error) parts.push(lastRun.error);
@@ -718,7 +969,7 @@
                 if (r.state === 'waiting') waiting++;
                 if (!thumbUrls[r.clientId] && r.thumb) thumbUrls[r.clientId] = URL.createObjectURL(r.thumb);
                 rows.push({
-                    rec: r, kind: r.kind || 'photo', time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text, pick: r.quickPick,
+                    rec: r, kind: r.kind || 'photo', time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text, pick: r.quickPick, duration: r.duration,
                     hasGps: !!r.gps || r.gpsPending, noVehicle: !!r.noVehicle, gallery: r.source === 'gallery'
                 });
             });
@@ -728,11 +979,11 @@
             });
             serverRows.forEach(function (s) {
                 if (mine[s.clientId]) return;
-                var isText = s.kind === 'text';
+                var isText = s.kind === 'text' || s.kind === 'voice';   // no picture
                 rows.push({
                     id: s.id, kind: s.kind || 'photo', time: new Date(s.capturedAt),
                     thumb: isText ? null : '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
-                    text: s.text, pick: s.pick, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
+                    text: s.text, pick: s.pick, duration: s.duration, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
                 });
             });
             rows.sort(function (a, b) { return b.time - a.time; });
@@ -756,7 +1007,21 @@
         var box = el('div', 'tl-mrow');
 
         var isText = r.kind === 'text';
-        if (isText) {
+        if (r.kind === 'voice') {
+            // Part 6e: tap to play, tap again to stop.
+            var vb = el('button', 'tl-mthumb tl-mvoice');
+            vb.type = 'button';
+            vb.setAttribute('aria-label', 'Play voice note');
+            vb.innerHTML = icon('mic-fill');
+            vb.appendChild(el('span', '', fmtLen(r.duration)));
+            if (listPlaying && listPlaying.dataset.key === (r.rec ? r.rec.clientId : String(r.id))) {
+                vb.classList.add('tl-playing');
+                listPlaying = vb;
+            }
+            vb.dataset.key = r.rec ? r.rec.clientId : String(r.id);
+            vb.addEventListener('click', function () { playVoice(vb, r); });
+            box.appendChild(vb);
+        } else if (isText) {
             // Part 6c: a text note has no picture.
             var nb = el('div', 'tl-mthumb tl-mnote');
             nb.innerHTML = icon('chat-square-text');
@@ -861,6 +1126,8 @@
     // ---- Battery: camera and GPS off while the app is in the background ----
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
+            voiceStop();          // part 6e: keep what was recorded so far
+            stopListAudio();
             stopCamera();
             stopGps();
         } else {
@@ -882,6 +1149,7 @@
         applyVehicle();
         if (wantView === 'list') show('viewList');
         else if (wantView === 'text') openText();
+        else if (wantView === 'voice') openVoice();
         else openCamera();
         sendNow();
         TLQ.countWaiting().then(function (n) { if (n > 0) TLQ.requestSync(); }).catch(function () { });

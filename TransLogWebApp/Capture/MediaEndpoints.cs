@@ -10,10 +10,10 @@ namespace TransLogWebApp.Capture;
 /// The phone's side of capture:
 /// <list type="bullet">
 /// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
-/// <item><c>POST /api/driver/media</c> (upload key): one photo or text note (part 6c) with its details and an optional quick pick (part 6d). Sending the same item again is fine.</item>
+/// <item><c>POST /api/driver/media</c> (upload key): one photo, text note (part 6c) or voice note (part 6e) with its details and an optional quick pick (part 6d). Sending the same item again is fine.</item>
 /// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
 /// <item><c>GET /api/driver/media/recent</c> (logged in as a driver): his own items of the last 7 days.</item>
-/// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview), for the office and the driver himself.</item>
+/// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview) or voice note, for the office and the driver himself.</item>
 /// </list>
 /// </summary>
 public static class MediaEndpoints
@@ -21,6 +21,10 @@ public static class MediaEndpoints
     public const int MaxPhotoBytes = 20 * 1024 * 1024;
     public const int MaxThumbBytes = 300 * 1024;
     public const int MaxTextLength = 2000;
+
+    /// <summary>Part 6e: longest voice note in seconds (the phone stops recording there) and its biggest file.</summary>
+    public const int MaxVoiceSec = 120;
+    public const int MaxVoiceBytes = 10 * 1024 * 1024;
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -80,6 +84,7 @@ public static class MediaEndpoints
                     Text = m.ContextText,
                     Pick = m.QuickPickText,
                     m.Kind,
+                    m.DurationSec,
                 })
                 .ToListAsync();
 
@@ -95,7 +100,8 @@ public static class MediaEndpoints
                 gallery = r.Gallery,
                 text = r.Text,
                 pick = r.Pick,
-                kind = r.Kind == MediaKind.Text ? "text" : "photo",
+                kind = r.Kind switch { MediaKind.Text => "text", MediaKind.Voice => "voice", _ => "photo" },
+                duration = r.DurationSec,
             });
             return Results.Json(new { items });
         }).RequireAuthorization(Policies.DriverMember);
@@ -117,13 +123,16 @@ public static class MediaEndpoints
                 return Results.NotFound();
 
             var wantThumb = ctx.Request.Query["thumb"] == "1" && row.ThumbPath is not null;
+            if (ctx.Request.Query["thumb"] == "1" && row.ThumbPath is null && !row.ContentType.StartsWith("image/", StringComparison.Ordinal))
+                return Results.NotFound();   // part 6e: a voice note has no picture
             var full = storage.FullPath(wantThumb ? row.ThumbPath! : row.FilePath);
             if (!File.Exists(full))
                 return Results.NotFound();
 
             // Media never change, so the phone and browser may keep them.
             ctx.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-            return Results.File(full, wantThumb ? "image/jpeg" : row.ContentType);
+            // Part 6e: ranges let a player jump around in a voice note.
+            return Results.File(full, wantThumb ? "image/jpeg" : row.ContentType, enableRangeProcessing: true);
         }).RequireAuthorization();
     }
 
@@ -149,18 +158,40 @@ public static class MediaEndpoints
         if (existing is long existingId)
             return Results.Json(new { id = existingId, duplicate = true });
 
-        // Part 6c: a text note has no file, only the text.
-        var isText = form["kind"] == "text";
-        byte[]? photo = null, thumb = null;
+        // Part 6c: a text note has no file, only the text. Part 6e: a voice note is a sound file.
+        var kind = form["kind"].ToString() switch
+        {
+            "text" => MediaKind.Text,
+            "voice" => MediaKind.Voice,
+            _ => MediaKind.Photo,
+        };
+        var isText = kind == MediaKind.Text;
+        byte[]? photo = null, thumb = null, audio = null;
         (int Width, int Height)? size = null;
+        (string ContentType, string Extension)? audioType = null;
+        double? duration = null;
         string? text = UploadKeys.Cut(form["text"], MaxTextLength);
-        // Part 6d: an optional quick pick of the same kind (photo or text).
-        var pick = await QuickPicks.ResolveAsync(db, owner.CompanyId, isText ? MediaKind.Text : MediaKind.Photo, form["quickPickId"]);
+        // Part 6d: an optional quick pick of the same kind (photo or text; voice notes have none).
+        var pick = kind == MediaKind.Voice ? null : await QuickPicks.ResolveAsync(db, owner.CompanyId, kind, form["quickPickId"]);
         if (isText)
         {
             // A text note is its text, its quick pick, or both.
             if (string.IsNullOrWhiteSpace(text) && pick is null)
                 return Bad("The note is empty.");
+        }
+        else if (kind == MediaKind.Voice)
+        {
+            var file = form.Files["file"];
+            if (file is null || file.Length == 0)
+                return Bad("No voice note was sent.");
+            if (file.Length > MaxVoiceBytes)
+                return Bad("The voice note is too big.");
+            audio = await ReadAll(file);
+            audioType = AudioInfo.Read(audio);
+            if (audioType is null)
+                return Bad("That file is not a voice recording.");
+            // The phone measures the length; anything odd is left empty rather than refused.
+            duration = Num(form["duration"]) is double d && d > 0 && d <= MaxVoiceSec + 10 ? Math.Round(d, 1) : null;
         }
         else
         {
@@ -201,12 +232,28 @@ public static class MediaEndpoints
             DriverId = owner.UserId,
             VehicleId = vehicleId,
             ClientId = clientId,
-            Kind = isText ? MediaKind.Text : MediaKind.Photo,
-            Source = form["source"] == "gallery" ? MediaSource.Gallery : MediaSource.Camera,
-            FilePath = isText ? null : baseName + ".jpg",
+            Kind = kind,
+            Source = kind == MediaKind.Photo && form["source"] == "gallery" ? MediaSource.Gallery : MediaSource.Camera,
+            FilePath = kind switch
+            {
+                MediaKind.Text => null,
+                MediaKind.Voice => baseName + audioType!.Value.Extension,
+                _ => baseName + ".jpg",
+            },
             ThumbPath = thumb is null ? null : baseName + "_t.jpg",
-            ContentType = isText ? "text/plain" : "image/jpeg",
-            Bytes = isText ? System.Text.Encoding.UTF8.GetByteCount(text ?? "") : photo!.Length,
+            ContentType = kind switch
+            {
+                MediaKind.Text => "text/plain",
+                MediaKind.Voice => audioType!.Value.ContentType,
+                _ => "image/jpeg",
+            },
+            Bytes = kind switch
+            {
+                MediaKind.Text => System.Text.Encoding.UTF8.GetByteCount(text ?? ""),
+                MediaKind.Voice => audio!.Length,
+                _ => photo!.Length,
+            },
+            DurationSec = duration,
             Width = size?.Width,
             Height = size?.Height,
             CapturedAt = capturedAt,
@@ -218,9 +265,9 @@ public static class MediaEndpoints
             GpsHeading = Num(form["heading"]),
             GpsSpeed = Num(form["speed"]),
             GpsAt = Time(form["gpsAt"]),
-            ExifTime = isText ? null : LocalTime(form["exifTime"]),
-            ExifLat = isText ? null : Lat(form["exifLat"]),
-            ExifLng = isText ? null : Lng(form["exifLng"]),
+            ExifTime = kind == MediaKind.Photo ? LocalTime(form["exifTime"]) : null,
+            ExifLat = kind == MediaKind.Photo ? Lat(form["exifLat"]) : null,
+            ExifLng = kind == MediaKind.Photo ? Lng(form["exifLng"]) : null,
             UploadedAt = now,
             ContextText = string.IsNullOrWhiteSpace(text) ? null : text,
             QuickPickId = pick?.Id,
@@ -244,6 +291,8 @@ public static class MediaEndpoints
         // Files first: a row never points at a missing file.
         if (photo is not null)
             await storage.WriteAsync(m.FilePath!, photo);
+        if (audio is not null)
+            await storage.WriteAsync(m.FilePath!, audio);
         if (thumb is not null)
             await storage.WriteAsync(m.ThumbPath!, thumb);
 

@@ -95,3 +95,20 @@ body.tl-noscroll { overflow: hidden; }
 .tl-pick[aria-pressed="true"] { background: #FBBF24; border-color: #FBBF24; color: #000; }
 .tl-mpick { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
     background: #FBBF24; color: #000; border-radius: 2rem; padding: 0 .55rem; font-size: .75rem; font-weight: 700; }
+
+/* Part 6e: voice note. Red round button (pulses while recording), big timer, bar up to the 2-minute limit. */
+.tl-rec {
+    width: 5.5rem; height: 5.5rem; border-radius: 50%; border: 0;
+    display: inline-flex; align-items: center; justify-content: center; background: #B91C1C; color: #fff;
+}
+.tl-rec .bi { width: 2.2rem; height: 2.2rem; }
+.tl-rec.on { animation: tl-pulse 1.2s infinite; }
+.tl-rec:disabled { opacity: .4; }
+@keyframes tl-pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .6); } 100% { box-shadow: 0 0 0 1.2rem rgba(239, 68, 68, 0); } }
+.tl-vtime { font-size: 2.5rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tl-vbar { height: .4rem; background: var(--bs-secondary-bg); border-radius: 1rem; overflow: hidden; }
+.tl-vbar div { height: 100%; width: 0; background: #FB923C; }
+/* In the list: a play button where the photo would be. */
+.tl-mvoice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; color: var(--bs-body-color); font-weight: 600; font-size: .85rem; }
+.tl-mvoice .bi { width: 1.6rem; height: 1.6rem; }
+.tl-mvoice.tl-playing { background: #FBBF24; color: #000; }

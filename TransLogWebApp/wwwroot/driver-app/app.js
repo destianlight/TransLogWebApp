@@ -46,14 +46,14 @@
         box.appendChild(txt);
         card.appendChild(box);
 
-        // Part 6c: four capture tiles. All need a linked vehicle (decision B2); Video and Voice come in later parts.
+        // Part 6c: four capture tiles. All need a linked vehicle (decision B2). Part 6e: Voice is live; Video comes later.
         var grid = $('captureGrid');
         grid.textContent = '';
         var ok = !!d.vehicle;
         [
             { name: 'Photo', icon: 'camera-fill', href: '/driver/capture', sub: 'Slips, odometer, anything' },
             { name: 'Video', icon: 'camera-video-fill', soon: true },
-            { name: 'Voice', icon: 'mic-fill', soon: true },
+            { name: 'Voice', icon: 'mic-fill', href: '/driver/capture?view=voice', sub: 'Up to 2 minutes' },
             { name: 'Text', icon: 'chat-square-text', href: '/driver/capture?view=text', sub: 'Type a note' }
         ].forEach(function (t) {
             var live = ok && !t.soon;

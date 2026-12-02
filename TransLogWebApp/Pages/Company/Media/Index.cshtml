@@ -62,6 +62,14 @@
                                 @* Part 6c: a text note shows its text where a photo would be. *@
                                 <div class="p-3 small" style="aspect-ratio: 4 / 3; overflow: hidden; background: var(--bs-secondary-bg); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical"><svg class="bi me-1" aria-label="Text note"><use href="/images/icons.svg#chat-square-text"></use></svg>@if (r.Pick != null){<span class="badge rounded-pill text-bg-warning me-1">@r.Pick</span>}@r.Text</div>
                             }
+                            else if (r.Kind == MediaKind.Voice)
+                            {
+                                @* Part 6e: a voice note shows a microphone and its length; it plays on its own page. *@
+                                <div class="d-flex flex-column align-items-center justify-content-center gap-1" style="aspect-ratio: 4 / 3; background: var(--bs-secondary-bg)">
+                                    <svg class="bi" style="width: 2.5rem; height: 2.5rem" aria-label="Voice note"><use href="/images/icons.svg#mic-fill"></use></svg>
+                                    <span class="fw-semibold">@IndexModel.Length(r.DurationSec)</span>
+                                </div>
+                            }
                             else
                             {
                                 <img src="/files/media/@r.Id@(r.HasThumb ? "?thumb=1" : "")" alt="Photo @r.Id" loading="lazy"

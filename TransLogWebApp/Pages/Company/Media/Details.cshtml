@@ -4,7 +4,7 @@
 @using TransLogWebApp.Data
 @{
     var m = Model.Item;
-    ViewData["Title"] = (m.Kind == MediaKind.Text ? "Note " : "Media ") + m.Id;
+    ViewData["Title"] = (m.Kind == MediaKind.Text ? "Note " : m.Kind == MediaKind.Voice ? "Voice note " : "Media ") + m.Id;
     ViewData["Area"] = "company";
     var inv = CultureInfo.InvariantCulture;
 }
@@ -44,6 +44,17 @@
                         }
                     </div>
                 }
+                else if (m.Kind == MediaKind.Voice)
+                {
+                    @* Part 6e: the recording as the phone made it (WebM on Android, MP4 on iPhone). *@
+                    <div class="tl-card">
+                        <div class="small text-body-secondary mb-2">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice note · @TransLogWebApp.Pages.Company.Media.IndexModel.Length(m.DurationSec)
+                        </div>
+                        <audio controls preload="metadata" class="w-100" src="/files/media/@m.Id"></audio>
+                        <div class="small mt-2"><a href="/files/media/@m.Id" download>Download</a></div>
+                    </div>
+                }
                 else
                 {
                     <a href="/files/media/@m.Id" target="_blank" rel="noopener">
@@ -72,8 +83,8 @@
                         <tr><th class="fw-normal text-body-secondary">Taken</th><td>@DetailsModel.Sa(m.CapturedAt)</td></tr>
                         <tr><th class="fw-normal text-body-secondary">Received</th><td>@DetailsModel.Sa(m.UploadedAt)</td></tr>
                         <tr><th class="fw-normal text-body-secondary">Quick pick</th><td>@(m.Pick ?? "-")</td></tr>
-                        <tr><th class="fw-normal text-body-secondary">Kind</th><td>@(m.Kind == MediaKind.Text ? "Text note" : "Photo")</td></tr>
-                        @if (m.Kind != MediaKind.Text)
+                        <tr><th class="fw-normal text-body-secondary">Kind</th><td>@(m.Kind switch { MediaKind.Text => "Text note", MediaKind.Voice => "Voice note", _ => "Photo" })</td></tr>
+                        @if (m.Kind == MediaKind.Photo)
                         {
                             <tr><th class="fw-normal text-body-secondary">From</th><td>@(m.Source == MediaSource.Gallery ? "Phone gallery" : "TransLog camera")</td></tr>
                         }
@@ -114,9 +125,14 @@
                         {
                             <tr><th class="fw-normal text-body-secondary">Photo's own position</th><td><a href="@DetailsModel.MapUrl(elat, elng)" target="_blank" rel="noopener">@elat.ToString("0.00000", inv), @elng.ToString("0.00000", inv)</a></td></tr>
                         }
-                        @if (m.Kind != MediaKind.Text)
+                        @if (m.Kind == MediaKind.Photo)
                         {
                             <tr><th class="fw-normal text-body-secondary">Size</th><td>@(m.Width)×@(m.Height), @((m.Bytes / 1024.0).ToString("0", inv)) KB</td></tr>
+                        }
+                        else if (m.Kind == MediaKind.Voice)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Length</th><td>@TransLogWebApp.Pages.Company.Media.IndexModel.Length(m.DurationSec)</td></tr>
+                            <tr><th class="fw-normal text-body-secondary">File</th><td>@m.ContentType, @((m.Bytes / 1024.0).ToString("0", inv)) KB</td></tr>
                         }
                         <tr><th class="fw-normal text-body-secondary">Status</th><td>@m.Status</td></tr>
                         @if (!string.IsNullOrEmpty(m.AppVersion))

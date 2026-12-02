@@ -11,9 +11,9 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6d" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6d" />
-    <link rel="stylesheet" href="/driver-app/capture.css?v=6d" />
+    <link rel="stylesheet" href="/css/site.css?v=6e" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6e" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6e" />
 </head>
 <body>
     <header class="tl-header">
@@ -61,12 +61,15 @@
                 <h1 class="h3 mb-0">My media</h1>
                 <div class="small text-secondary">Last 7 days</div>
             </div>
-            <!-- Part 6c: new photo or new text note. -->
+            <!-- Part 6c: new photo or new text note. Part 6e: new voice note. -->
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-tl btn-lg" id="another" aria-label="New photo">
+                <button type="button" class="btn btn-tl" id="another" aria-label="New photo">
                     <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg> Photo
                 </button>
-                <button type="button" class="btn btn-tl btn-lg" id="anotherText" aria-label="New text note">
+                <button type="button" class="btn btn-tl" id="anotherVoice" aria-label="New voice note">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice
+                </button>
+                <button type="button" class="btn btn-tl" id="anotherText" aria-label="New text note">
                     <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text
                 </button>
             </div>
@@ -104,6 +107,35 @@
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#x-lg"></use></svg> Cancel
             </button>
             <button type="button" class="btn btn-tl btn-lg flex-fill" id="txSend" disabled>
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cloud-arrow-up"></use></svg> Send
+            </button>
+        </div>
+    </main>
+
+    <!-- Part 6e: a voice note. Tap to record, tap to stop, listen, record again or send. Saved on the phone at Send. -->
+    <main class="container py-4" id="viewVoice" hidden style="max-width: 640px">
+        <h1 class="h3 mb-3">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice note
+        </h1>
+        <div class="tl-card text-center py-4 mb-2">
+            <div class="tl-vtime" id="vcTime">0:00</div>
+            <div class="small text-secondary mb-3" id="vcHint">Tap the button to start.</div>
+            <button type="button" class="tl-rec" id="vcRec" aria-label="Start recording">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg>
+            </button>
+            <div class="tl-vbar mt-3" aria-hidden="true"><div id="vcBar"></div></div>
+            <audio id="vcAudio" controls preload="auto" class="w-100 mt-3" hidden></audio>
+        </div>
+        <div class="small mb-3" id="vcGps"></div>
+        <div class="small text-danger mb-2" id="vcError" hidden></div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-lg flex-fill" id="vcCancel">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#x-lg"></use></svg> Cancel
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-lg flex-fill" id="vcRedo" hidden>
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-counterclockwise"></use></svg> Again
+            </button>
+            <button type="button" class="btn btn-tl btn-lg flex-fill" id="vcSend" disabled>
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cloud-arrow-up"></use></svg> Send
             </button>
         </div>
@@ -162,9 +194,7 @@
                 <div class="tl-picks tl-picks-row mb-2" id="rvPicks" role="group" aria-label="Quick pick (optional)" hidden></div>
                 <label class="visually-hidden" for="rvText">Note</label>
                 <textarea class="form-control mb-2" id="rvText" rows="2" maxlength="2000" placeholder="Add a note (optional)"></textarea>
-                <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-3" disabled>
-                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice note (coming soon)
-                </button>
+                <div class="mb-3"></div>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-lg flex-fill" id="discard">
                         <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#trash"></use></svg> Discard
@@ -186,7 +216,7 @@
     </div>
 
     <script src="/lib/exifr/lite.umd.js"></script>
-    <script src="/driver-app/queue.js?v=6d"></script>
-    <script src="/driver-app/capture.js?v=6d"></script>
+    <script src="/driver-app/queue.js?v=6e"></script>
+    <script src="/driver-app/capture.js?v=6e"></script>
 </body>
 </html>
