@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TransLog camera test v1</title>
+<style>
+  :root { color-scheme: light dark; --o: #F97316; --n: #0B1F3A; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+  header { background: var(--n); color: #fff; padding: 10px 14px; font-size: 17px; }
+  header .ver { color: var(--o); font-weight: 700; margin-left: 6px; }
+  main { padding: 12px; max-width: 640px; margin: 0 auto; }
+  h2 { font-size: 16px; margin: 18px 0 8px; }
+  .warn { background: #b91c1c; color: #fff; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+  .note { background: #fef3c7; color: #78350f; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+  .finder { position: relative; width: 100%; aspect-ratio: 3 / 4; background: #000; border-radius: 12px; overflow: hidden; }
+  .finder video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .guide { position: absolute; inset: 7% 10%; border: 2px dashed rgba(255,255,255,.85); border-radius: 10px; pointer-events: none; }
+  .guide span { position: absolute; top: -1px; left: 50%; transform: translate(-50%, -100%); color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  .idle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aaa; }
+  .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button, .btn { flex: 1 1 0; min-width: 120px; padding: 12px 8px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; background: var(--n); color: #fff; text-align: center; cursor: pointer; }
+  button.primary { background: var(--o); }
+  button:disabled { opacity: .4; }
+  .btn input { display: none; }
+  #status { margin-top: 10px; min-height: 1.4em; font-weight: 600; }
+  #loc { font-size: 13px; opacity: .8; }
+  .card { border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); border-radius: 12px; padding: 10px; margin-bottom: 10px; display: flex; gap: 10px; }
+  .card img { width: 96px; height: 128px; object-fit: cover; border-radius: 6px; background: #333; flex: none; }
+  .card .t { font-size: 13px; flex: 1; min-width: 0; }
+  .card .t b { font-size: 14px; }
+  .card .row button { min-width: 0; padding: 8px 4px; font-size: 13px; }
+  textarea { width: 100%; height: 220px; font: 12px/1.35 ui-monospace, monospace; border-radius: 8px; padding: 8px; }
+  #viewer { position: fixed; inset: 0; background: #000; z-index: 10; display: flex; flex-direction: column; }
+  #viewer[hidden] { display: none; }
+  #viewer .bar { display: flex; gap: 8px; padding: 8px; align-items: center; color: #fff; font-size: 13px; }
+  #viewer .bar span { flex: 1; }
+  #viewer .bar button { flex: none; min-width: 80px; }
+  #viewer .scroll { flex: 1; overflow: auto; }
+  #viewer img { display: block; max-width: none; }
+</style>
+</head>
+<body>
+<header>TransLog camera test <span class="ver">v1</span> <small style="opacity:.7">27 Nov 2026</small></header>
+<main>
+  <div id="secure"></div>
+  <div id="reload"></div>
+
+  <div class="finder">
+    <video id="video" playsinline muted></video>
+    <div class="guide"><span>Fit the whole slip inside</span></div>
+    <div class="idle" id="idle">Camera off</div>
+  </div>
+
+  <div class="row">
+    <button id="startBtn">Start camera</button>
+    <button id="torchBtn" disabled>Torch off</button>
+  </div>
+  <div class="row">
+    <button id="stillBtn" class="primary" disabled>A. Full still</button>
+    <button id="frameBtn" class="primary" disabled>B. Video frame</button>
+  </div>
+  <div class="row">
+    <label class="btn">C. Phone camera<input id="nativeInput" type="file" accept="image/*" capture="environment"></label>
+    <label class="btn">D. Gallery<input id="galleryInput" type="file" accept="image/*"></label>
+  </div>
+
+  <div id="status"></div>
+  <div id="loc">Location: waiting…</div>
+
+  <h2>Results</h2>
+  <p style="font-size:13px;opacity:.8;margin-top:0">Photograph the same slip with A, B and C. Use "View 1600" to compare sharpness at full size (this is what the AI gets). "Sharp" is a number: higher = sharper (compare on the same slip only).</p>
+  <div id="results"></div>
+
+  <h2>Log</h2>
+  <textarea id="log" readonly></textarea>
+  <div class="row"><button id="copyBtn">Copy log</button></div>
+</main>
+
+<div id="viewer" hidden>
+  <div class="bar"><span id="viewerInfo"></span><button id="viewerClose">Close</button></div>
+  <div class="scroll" id="viewerScroll"><img id="viewerImg" alt=""></div>
+</div>
+
+<script>
+'use strict';
+const VERSION = 'v1';
+const MAX_EDGE = 1600, QUALITY = 0.8, THUMB_EDGE = 320;
+const $ = id => document.getElementById(id);
+const video = $('video');
+let stream = null, track = null, imageCapture = null, photoCaps = null;
+let torchOn = false, resumeOnShow = false, lastFix = null, count = 0;
+const lines = [];
+
+function log(s) { lines.push(s); $('log').value = lines.join('\n'); }
+function status(s, bad) { $('status').textContent = s; $('status').style.color = bad ? '#dc2626' : ''; }
+function kb(b) { return b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : Math.round(b / 1024) + ' KB'; }
+function toBlob(canvas, type, q) { return new Promise(r => canvas.toBlob(r, type, q)); }
+
+// ---- Environment ----
+log('TransLog camera test ' + VERSION + ' · ' + new Date().toISOString());
+log('Browser: ' + navigator.userAgent);
+log('Secure context: ' + window.isSecureContext + ' · URL scheme: ' + location.protocol +
+    ' · ImageCapture: ' + ('ImageCapture' in window) + ' · Camera API: ' + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
+if (!window.isSecureContext) {
+  $('secure').innerHTML = '<div class="warn">This page is not opened over HTTPS, so Chrome blocks the camera (A, B) and location. C and D still work. Open it from an https:// address.</div>';
+}
+
+// Did Android kill the tab while the phone camera app was open?
+try {
+  const opened = sessionStorage.getItem('tl-native-open');
+  if (opened) {
+    const secs = Math.round((Date.now() - Number(opened)) / 1000);
+    $('reload').innerHTML = '<div class="note">The page reloaded while the phone camera was open (' + secs + ' s ago). The photo was lost — this is the problem the in-page camera avoids.</div>';
+    log('!! Page reloaded while the phone camera app was open (' + secs + ' s). Photo lost.');
+    sessionStorage.removeItem('tl-native-open');
+  }
+} catch (e) { /* storage blocked */ }
+
+// ---- Location ----
+function startLocation() {
+  if (!('geolocation' in navigator)) { $('loc').textContent = 'Location: not available'; return; }
+  navigator.geolocation.watchPosition(p => {
+    lastFix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, time: p.timestamp };
+    showFix();
+  }, e => {
+    $('loc').textContent = 'Location: ' + (e.code === 1 ? 'denied' : e.code === 3 ? 'timed out' : 'unavailable') + ' (' + e.message + ')';
+    log('Location error ' + e.code + ': ' + e.message);
+  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+}
+function fixText(f) {
+  if (!f) return 'no location';
+  return '±' + Math.round(f.acc) + ' m, ' + Math.round((Date.now() - f.time) / 1000) + ' s old (' + f.lat.toFixed(5) + ', ' + f.lng.toFixed(5) + ')';
+}
+function showFix() { if (lastFix) $('loc').textContent = 'Location: ' + fixText(lastFix); }
+setInterval(showFix, 1000);
+startLocation();
+
+// ---- In-page camera ----
+async function startCamera() {
+  stopCamera();
+  status('Starting camera…');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 2160 } },
+      audio: false
+    });
+  } catch (e) {
+    status('Camera could not start: ' + e.name, true);
+    log('Camera failed: ' + e.name + ' – ' + e.message);
+    return;
+  }
+  track = stream.getVideoTracks()[0];
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  $('idle').hidden = true;
+
+  const s = track.getSettings ? track.getSettings() : {};
+  const c = track.getCapabilities ? track.getCapabilities() : {};
+  log('Camera: ' + track.label);
+  log('  stream ' + s.width + 'x' + s.height + ' @' + Math.round(s.frameRate || 0) + ' fps, focus ' + (s.focusMode || '-') +
+      ' | max ' + (c.width ? c.width.max + 'x' + c.height.max : '?') +
+      ' | torch ' + !!c.torch + ' | focus modes ' + ((c.focusMode || []).join('/') || '-'));
+  $('torchBtn').disabled = !c.torch;
+  torchOn = false; $('torchBtn').textContent = 'Torch off';
+
+  imageCapture = null; photoCaps = null;
+  if ('ImageCapture' in window) {
+    imageCapture = new ImageCapture(track);
+    try {
+      photoCaps = await imageCapture.getPhotoCapabilities();
+      log('  full still max ' + photoCaps.imageWidth.max + 'x' + photoCaps.imageHeight.max +
+          ' | fill light ' + ((photoCaps.fillLightMode || []).join('/') || '-'));
+    } catch (e) { log('  getPhotoCapabilities failed: ' + e.message); }
+  } else {
+    log('  ImageCapture not in this browser: A will fall back to a video frame');
+  }
+  $('stillBtn').disabled = false;
+  $('frameBtn').disabled = false;
+  status('Camera on: ' + s.width + '×' + s.height);
+}
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null; imageCapture = null;
+  video.srcObject = null;
+  $('idle').hidden = false;
+  $('stillBtn').disabled = true; $('frameBtn').disabled = true; $('torchBtn').disabled = true;
+}
+
+// The camera switches off when the page is hidden and back on when it returns.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (stream) { resumeOnShow = true; stopCamera(); log('Page hidden: camera off'); }
+  } else if (resumeOnShow) {
+    resumeOnShow = false; log('Page visible: camera on'); startCamera();
+  }
+});
+
+$('startBtn').onclick = startCamera;
+
+$('torchBtn').onclick = async () => {
+  if (!track) return;
+  try {
+    await track.applyConstraints({ advanced: [{ torch: !torchOn }] });
+    torchOn = !torchOn;
+    $('torchBtn').textContent = torchOn ? 'Torch on' : 'Torch off';
+  } catch (e) { log('Torch failed: ' + e.message); }
+};
+
+$('stillBtn').onclick = async () => {
+  if (!track) return;
+  if (!imageCapture) { $('frameBtn').onclick(); return; }
+  const fix = lastFix, t0 = performance.now();
+  status('Taking full still…');
+  try {
+    const settings = {};
+    if (photoCaps && photoCaps.imageWidth) {
+      settings.imageWidth = photoCaps.imageWidth.max;
+      settings.imageHeight = photoCaps.imageHeight.max;
+    }
+    const blob = await imageCapture.takePhoto(settings);
+    await handle('A. Full still', blob, performance.now() - t0, fix);
+  } catch (e) {
+    status('Full still failed: ' + e.name, true);
+    log('takePhoto failed: ' + e.name + ' – ' + e.message);
+  }
+  if (track && track.readyState !== 'live') { log('Stream stopped after the still; restarting'); startCamera(); }
+  else if (torchOn && track) { const t = track.getSettings(); if (!t.torch) log('Torch went off after the still'); }
+};
+
+$('frameBtn').onclick = async () => {
+  if (!track || !video.videoWidth) return;
+  const fix = lastFix, t0 = performance.now();
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0);
+  const blob = await toBlob(c, 'image/jpeg', 0.95);
+  await handle('B. Video frame', blob, performance.now() - t0, fix);
+};
+
+// ---- Phone camera and gallery ----
+function fileInput(input, method, markOpen) {
+  input.addEventListener('click', () => { if (markOpen) try { sessionStorage.setItem('tl-native-open', String(Date.now())); } catch (e) {} });
+  input.addEventListener('cancel', () => { try { sessionStorage.removeItem('tl-native-open'); } catch (e) {} });
+  input.addEventListener('change', async () => {
+    try { sessionStorage.removeItem('tl-native-open'); } catch (e) {}
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (f) await handle(method, f, null, lastFix);
+  });
+}
+fileInput($('nativeInput'), 'C. Phone camera', true);
+fileInput($('galleryInput'), 'D. Gallery', false);
+
+// ---- Compress, measure, show ----
+async function handle(method, blob, ms, fix) {
+  status('Processing ' + method + '…');
+  let bmp;
+  try { bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+  catch (e) { status('Could not read the photo: ' + e.message, true); log(method + ': could not decode (' + (blob.type || '?') + ') ' + e.message); return; }
+  const W = bmp.width, H = bmp.height;
+
+  const t1 = performance.now();
+  const main = drawScaled(bmp, MAX_EDGE);
+  let sent = await toBlob(main, 'image/jpeg', QUALITY);
+  let kept = false, sentW = main.width, sentH = main.height;
+  if (blob.type === 'image/jpeg' && blob.size <= sent.size && Math.max(W, H) <= MAX_EDGE * 1.5) {
+    sent = blob; kept = true; sentW = W; sentH = H;
+  }
+  const thumb = await toBlob(drawScaled(bmp, THUMB_EDGE), 'image/jpeg', 0.7);
+  const compressMs = performance.now() - t1;
+  const sharp = sharpness(main);
+  bmp.close && bmp.close();
+
+  count++;
+  const line = '#' + count + ' ' + method +
+    ' | source ' + W + 'x' + H + ' ' + kb(blob.size) + ' ' + (blob.type || '?') + (ms != null ? ', took ' + Math.round(ms) + ' ms' : '') +
+    ' | sent ' + sentW + 'x' + sentH + ' ' + kb(sent.size) + (kept ? ' (original kept)' : ' (compressed ' + Math.round(compressMs) + ' ms)') +
+    ' | thumb ' + kb(thumb.size) + ' | sharp ' + sharp + ' | ' + fixText(fix);
+  log(line);
+
+  const sentUrl = URL.createObjectURL(sent), srcUrl = URL.createObjectURL(blob), thumbUrl = URL.createObjectURL(thumb);
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML =
+    '<img alt="">' +
+    '<div class="t"><b>#' + count + ' ' + method + '</b><br>' +
+    'Source: ' + W + '×' + H + ', ' + kb(blob.size) + (ms != null ? ', ' + Math.round(ms) + ' ms' : '') + '<br>' +
+    'Sent: ' + sentW + '×' + sentH + ', ' + kb(sent.size) + (kept ? ' (original kept)' : '') + '<br>' +
+    'Thumb: ' + kb(thumb.size) + ' · Sharp: <b>' + sharp + '</b><br>' +
+    'Location: ' + fixText(fix) +
+    '<div class="row"><button data-v="sent">View 1600</button><button data-v="src">View source</button></div></div>';
+  card.querySelector('img').src = thumbUrl;
+  const n = count;
+  card.querySelector('[data-v=sent]').onclick = () => view(sentUrl, '#' + n + ' ' + method + ' · sent ' + sentW + '×' + sentH);
+  card.querySelector('[data-v=src]').onclick = () => view(srcUrl, '#' + n + ' ' + method + ' · source ' + W + '×' + H);
+  $('results').prepend(card);
+  status(method + ' done: ' + kb(sent.size));
+}
+
+function drawScaled(bmp, edge) {
+  const scale = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Variance of the Laplacian on the centre 400×400 of the 1600 image: a rough sharpness number.
+function sharpness(canvas) {
+  const s = Math.min(400, canvas.width, canvas.height);
+  const x0 = Math.floor((canvas.width - s) / 2), y0 = Math.floor((canvas.height - s) / 2);
+  const d = canvas.getContext('2d').getImageData(x0, y0, s, s).data;
+  const g = new Float32Array(s * s);
+  for (let i = 0; i < s * s; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  let sum = 0, sum2 = 0, n = 0;
+  for (let y = 1; y < s - 1; y++) for (let x = 1; x < s - 1; x++) {
+    const i = y * s + x;
+    const l = g[i - s] + g[i + s] + g[i - 1] + g[i + 1] - 4 * g[i];
+    sum += l; sum2 += l * l; n++;
+  }
+  const mean = sum / n;
+  return Math.round(sum2 / n - mean * mean);
+}
+
+// ---- Full-size viewer ----
+function view(url, info) {
+  const img = $('viewerImg'), sc = $('viewerScroll');
+  $('viewerInfo').textContent = info + ' · 100%, scroll to look around';
+  $('viewer').hidden = false;
+  img.onload = () => { sc.scrollLeft = (img.naturalWidth - sc.clientWidth) / 2; sc.scrollTop = (img.naturalHeight - sc.clientHeight) / 2; };
+  img.src = url;
+}
+$('viewerClose').onclick = () => { $('viewer').hidden = true; $('viewerImg').removeAttribute('src'); };
+
+// ---- Copy ----
+$('copyBtn').onclick = async () => {
+  const t = $('log');
+  try { await navigator.clipboard.writeText(t.value); }
+  catch (e) { t.select(); document.execCommand('copy'); }
+  $('copyBtn').textContent = 'Copied';
+  setTimeout(() => $('copyBtn').textContent = 'Copy log', 1500);
+};
+</script>
+</body>
+</html>
