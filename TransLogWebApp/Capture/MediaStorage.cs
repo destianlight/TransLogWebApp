@@ -8,7 +8,7 @@ namespace TransLogWebApp.Capture;
 /// Keeps media files on disk in the files folder (setting <c>Files:Path</c>, default App_Data/files: IIS never serves
 /// App_Data and Deploy never deletes it):
 /// <c>media/{companyId}/{yyyy-MM}/{clientId}.jpg</c>, the phone's preview as <c>{clientId}_t.jpg</c>, and every detail
-/// of the row as <c>{clientId}.json</c> next to it, so the files can be understood without the database.
+/// of the row as <c>{clientId}.json</c> next to it (a text note has only the .json), so the files can be understood without the database.
 /// Files are written once and never changed.
 /// </summary>
 public class MediaStorage(IConfiguration config, IWebHostEnvironment env)
@@ -63,6 +63,7 @@ public class MediaStorage(IConfiguration config, IWebHostEnvironment env)
             m.ExifLng,
             m.UploadedAt,
             m.ContextText,
+            m.DurationSec,
             m.AppVersion,
         };
         return File.WriteAllTextAsync(FullPath(baseName + ".json"), JsonSerializer.Serialize(details, JsonOptions));

@@ -12,7 +12,7 @@ public class IndexModel(AppDbContext db) : PageModel
 {
     public const int PageSize = 48;
 
-    public record Row(long Id, bool HasThumb, DateTime CapturedAt, string Driver, string? Vehicle, MediaSource Source, bool HasGps, bool HasText);
+    public record Row(long Id, MediaKind Kind, bool HasThumb, DateTime CapturedAt, string Driver, string? Vehicle, MediaSource Source, bool HasGps, string? Text);
 
     public List<Row> Rows { get; private set; } = [];
 
@@ -64,13 +64,14 @@ public class IndexModel(AppDbContext db) : PageModel
             .Take(PageSize + 1)
             .Select(m => new Row(
                 m.Id,
+                m.Kind,
                 m.ThumbPath != null,
                 m.CapturedAt,
                 m.Driver!.FullName,
                 m.Vehicle != null ? m.Vehicle.RegistrationNo : null,
                 m.Source,
                 m.CapturedLat != null,
-                m.ContextText != null))
+                m.ContextText))
             .ToListAsync();
         HasMore = rows.Count > PageSize;
         Rows = rows.Take(PageSize).ToList();

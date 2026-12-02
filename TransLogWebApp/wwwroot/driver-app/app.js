@@ -46,27 +46,28 @@
         box.appendChild(txt);
         card.appendChild(box);
 
-        // Part 6b1: the camera needs a linked vehicle (decision B2).
-        var cam = $('cameraCard');
-        cam.textContent = '';
+        // Part 6c: four capture tiles. All need a linked vehicle (decision B2); Video and Voice come in later parts.
+        var grid = $('captureGrid');
+        grid.textContent = '';
         var ok = !!d.vehicle;
-        // Part 6b2: works offline (no "needs internet"), shows how many photos still wait on the phone.
-        var cbox = el(ok ? 'a' : 'div', 'tl-card tl-bigbtn mb-3' + (ok ? ' tl-card-link' : ' opacity-50'));
-        if (ok) cbox.href = '/driver/capture';
-        cbox.innerHTML = '<svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg>';
-        var ctxt = el('span', 'flex-grow-1', 'Camera');
-        ctxt.appendChild(el('span', 'd-block small fw-normal text-body-secondary',
-            ok ? 'Photograph slips, the odometer, anything' : 'Link a vehicle first'));
-        cbox.appendChild(ctxt);
-        var wb = el('span', 'badge rounded-pill text-bg-warning ms-auto', '');
-        wb.id = 'waitingBadge';
-        wb.hidden = true;
-        cbox.appendChild(wb);
-        cam.appendChild(cbox);
+        [
+            { name: 'Photo', icon: 'camera-fill', href: '/driver/capture', sub: 'Slips, odometer, anything' },
+            { name: 'Video', icon: 'camera-video-fill', soon: true },
+            { name: 'Voice', icon: 'mic-fill', soon: true },
+            { name: 'Text', icon: 'chat-square-text', href: '/driver/capture?view=text', sub: 'Type a note' }
+        ].forEach(function (t) {
+            var live = ok && !t.soon;
+            var tile = el(live ? 'a' : 'div', 'tl-captile' + (live ? '' : ' tl-off'));
+            if (live) tile.href = t.href;
+            tile.innerHTML = '<svg class="bi" aria-hidden="true"><use href="/images/icons.svg#' + t.icon + '"></use></svg>';
+            tile.appendChild(el('span', '', t.name));
+            tile.appendChild(el('small', '', t.soon ? 'Coming soon' : (ok ? t.sub : 'Link a vehicle first')));
+            grid.appendChild(tile);
+        });
         showWaiting();
     }
 
-    // How many photos still wait on this phone (badge on the Camera tile).
+    // How many items still wait on this phone (badge on My media).
     function showWaiting() {
         if (!window.TLQ) return;
         TLQ.countWaiting().then(function (n) {

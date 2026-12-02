@@ -57,8 +57,16 @@
                 {
                     <div class="col-6 col-md-4 col-lg-3">
                         <a class="tl-card tl-card-link d-block p-0 overflow-hidden h-100" href="/company/media/@r.Id">
-                            <img src="/files/media/@r.Id@(r.HasThumb ? "?thumb=1" : "")" alt="Photo @r.Id" loading="lazy"
-                                 style="width:100%; aspect-ratio: 4 / 3; object-fit: cover; display:block; background: var(--bs-secondary-bg)" />
+                            @if (r.Kind == MediaKind.Text)
+                            {
+                                @* Part 6c: a text note shows its text where a photo would be. *@
+                                <div class="p-3 small" style="aspect-ratio: 4 / 3; overflow: hidden; background: var(--bs-secondary-bg); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical"><svg class="bi me-1" aria-label="Text note"><use href="/images/icons.svg#chat-square-text"></use></svg>@r.Text</div>
+                            }
+                            else
+                            {
+                                <img src="/files/media/@r.Id@(r.HasThumb ? "?thumb=1" : "")" alt="Photo @r.Id" loading="lazy"
+                                     style="width:100%; aspect-ratio: 4 / 3; object-fit: cover; display:block; background: var(--bs-secondary-bg)" />
+                            }
                             <div class="p-2 small">
                                 <div class="fw-semibold">@(r.Vehicle ?? "No vehicle")</div>
                                 <div class="text-body-secondary">@r.Driver</div>
@@ -69,7 +77,7 @@
                                         {
                                             <svg class="bi" aria-label="From the gallery"><use href="/images/icons.svg#images"></use></svg>
                                         }
-                                        @if (r.HasText)
+                                        @if (r.Kind != MediaKind.Text && r.Text != null)
                                         {
                                             <svg class="bi" aria-label="Has text"><use href="/images/icons.svg#chat-square-text"></use></svg>
                                         }

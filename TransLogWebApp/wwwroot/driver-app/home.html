@@ -11,8 +11,8 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6b2" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6b2" />
+    <link rel="stylesheet" href="/css/site.css?v=6c" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6c" />
 </head>
 <body>
     <header class="tl-header">
@@ -61,13 +61,15 @@
 
         <div id="vehicleCard"></div>
 
-        <div id="cameraCard"></div>
+        <!-- Part 6c: the four capture types. Built by app.js (they need a linked vehicle). -->
+        <div id="captureGrid" class="tl-capgrid mb-3"></div>
 
         <p class="text-secondary tl-note" id="note">Loading…</p>
 
         <div class="d-flex flex-wrap gap-3">
             <a class="btn btn-outline-secondary px-4 py-2" href="/driver/capture?view=list">
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> My media
+                <span class="badge rounded-pill text-bg-warning ms-1" id="waitingBadge" hidden></span>
             </a>
             <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/photo">My photo</a>
             <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/account/password">Change password</a>
@@ -77,7 +79,7 @@
     </main>
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/driver-app/queue.js?v=6b2"></script>
-    <script src="/driver-app/app.js?v=6b2"></script>
+    <script src="/driver-app/queue.js?v=6c"></script>
+    <script src="/driver-app/app.js?v=6c"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue.
+// Part 6b1 + 6b2: in-app camera + GPS, review screen, media list, offline queue. Part 6c: text notes.
 // Every photo is saved on the phone (queue.js, IndexedDB) the moment the driver taps Send, then sent when there is
 // signal: by this page (on open, when signal returns, every 30 s) and by the service worker (Background Sync).
 (function () {
@@ -57,13 +57,14 @@
     function applyVehicle() {
         $('vehicleText').textContent = hasVehicle() ? me.vehicle : 'No vehicle';
         $('another').disabled = !hasVehicle();
+        $('anotherText').disabled = !hasVehicle();
         var canChoose = !!(me && me.canChoose);
         $('blockedLink').hidden = !canChoose;
         $('blockedText').textContent = canChoose
-            ? 'Photos are always saved with your vehicle. Choose yours first.'
-            : 'Photos are always saved with your vehicle. Ask your office to link one to you.';
-        if (!hasVehicle() && view === 'viewCamera') show('viewBlocked');
-        else if (hasVehicle() && view === 'viewBlocked') show('viewCamera');
+            ? 'Everything you send is saved with your vehicle. Choose yours first.'
+            : 'Everything you send is saved with your vehicle. Ask your office to link one to you.';
+        if (!hasVehicle() && (view === 'viewCamera' || view === 'viewText')) { blockedFor = view; show('viewBlocked'); }
+        else if (hasVehicle() && view === 'viewBlocked') show(blockedFor || 'viewCamera');
     }
 
     function refreshMe() {
@@ -83,8 +84,8 @@
     }
 
     // ---- Views ----
-    var view = null;
-    var VIEWS = ['viewBlocked', 'viewList', 'viewCamera', 'viewReview'];
+    var view = null, blockedFor = null;
+    var VIEWS = ['viewBlocked', 'viewList', 'viewCamera', 'viewReview', 'viewText'];
     function show(id) {
         view = id;
         VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
@@ -92,7 +93,16 @@
         if (id === 'viewCamera') startCamera(); else stopCamera();
         if (id === 'viewList') { render(); loadList(); }
     }
-    function openCamera() { show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
+    function openCamera() { blockedFor = 'viewCamera'; show(hasVehicle() ? 'viewCamera' : 'viewBlocked'); }
+    function openText() {
+        blockedFor = 'viewText';
+        if (!hasVehicle()) { show('viewBlocked'); return; }
+        $('txText').value = '';
+        $('txError').hidden = true;
+        textChanged();
+        show('viewText');
+        $('txText').focus();
+    }
 
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('[data-go]');
@@ -100,6 +110,7 @@
         if (b.getAttribute('data-go') === 'list') show('viewList');
     });
     $('another').addEventListener('click', openCamera);
+    $('anotherText').addEventListener('click', openText);
 
     // ---- GPS: watched while the page is open, so a fix is usually ready at the shutter ----
     var fix = null, gpsError = null, watchId = null, fixWaiters = [];
@@ -493,9 +504,9 @@
         }
     });
 
-    // Only a photo still on the review screen (not saved yet) is lost when the page closes.
+    // Only a photo still on the review screen, or a typed note (not saved yet), is lost when the page closes.
     window.addEventListener('beforeunload', function (e) {
-        if (current) { e.preventDefault(); e.returnValue = ''; }
+        if (current || (view === 'viewText' && $('txText').value.trim())) { e.preventDefault(); e.returnValue = ''; }
     });
 
     // Decision B1: ask Android to keep our storage when space runs low (no question is shown to the driver).
@@ -505,6 +516,80 @@
         persistAsked = true;
         navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () { });
     }
+
+    // ---- Part 6c: text note ----
+    // The position is the one at Send. No fresh fix then: the note is saved at once and waits up to 10 s for one
+    // (the same as a photo), then goes with or without it.
+    var txSending = false;
+
+    function textChanged() {
+        var n = $('txText').value.length;
+        $('txCount').textContent = n + ' / 2000';
+        $('txSend').disabled = txSending || $('txText').value.trim().length === 0;
+        textGps();
+    }
+    $('txText').addEventListener('input', textChanged);
+
+    function textGps() {
+        var f = freshFix(), box = $('txGps');
+        if (f) {
+            box.className = 'tl-gps-text-' + gpsColour(f.coords.accuracy);
+            box.innerHTML = icon('geo-alt-fill') + ' GPS ±' + Math.round(f.coords.accuracy) + ' m';
+        } else {
+            box.className = 'tl-gps-text-orange';
+            box.innerHTML = icon('geo-alt-fill') + ' ' + (gpsError ? 'GPS blocked' : 'Looking for GPS…');
+        }
+    }
+    setInterval(function () { if (view === 'viewText') textGps(); }, 3000);
+
+    $('txCancel').addEventListener('click', function () {
+        $('txText').value = '';
+        show('viewList');
+    });
+
+    $('txSend').addEventListener('click', async function () {
+        var text = $('txText').value.trim();
+        if (!text || txSending) return;
+        txSending = true;
+        $('txSend').disabled = true;
+        var gps = freshFix();
+        var rec = {
+            clientId: uuid(),
+            kind: 'text',
+            state: 'waiting',
+            source: 'camera',
+            capturedAt: new Date().toISOString(),
+            text: text,
+            gps: plain(gps),
+            gpsPending: !gps,
+            exif: null,
+            photo: null,
+            thumb: null,
+            savedAt: Date.now(),
+            key: null
+        };
+        try {
+            rec.key = await TLQ.keyForNewItem();
+            await TLQ.add(rec);   // on the phone now
+        } catch (e) {
+            txSending = false;
+            textChanged();
+            $('txError').textContent = 'The note could not be saved on the phone. Is the phone storage full?';
+            $('txError').hidden = false;
+            return;
+        }
+        txSending = false;
+        $('txText').value = '';
+        askPersist();
+        if (!gps) {
+            nextFix(GPS_WAIT_MS).then(function (p) {
+                return TLQ.update(rec.clientId, { gps: plain(p), gpsPending: false });
+            }).then(sendNow).catch(function () { });
+        }
+        show('viewList');
+        sendNow();
+        TLQ.requestSync();
+    });
 
     // ---- Sending (the work is in queue.js) ----
     var lastRun = null, loggedOut = false, sendingId = null;
@@ -529,8 +614,8 @@
 
     function renderNote() {
         var n = $('listNote'), parts = [];
-        if (!navigator.onLine) parts.push('You are offline. Photos wait on this phone and send by themselves when you have signal.');
-        else if (lastRun && lastRun.needLogin || loggedOut) parts.push('Log in again so waiting photos can be sent.');
+        if (!navigator.onLine) parts.push('You are offline. Everything waits on this phone and sends by itself when you have signal.');
+        else if (lastRun && lastRun.needLogin || loggedOut) parts.push('Log in again so waiting items can be sent.');
         else if (lastRun && lastRun.error) parts.push(lastRun.error);
         if (listOffline && navigator.onLine) parts.push('Could not load the list from the server: showing what is on this phone.');
         n.textContent = parts.join(' ');
@@ -574,7 +659,7 @@
                 if (r.state === 'waiting') waiting++;
                 if (!thumbUrls[r.clientId] && r.thumb) thumbUrls[r.clientId] = URL.createObjectURL(r.thumb);
                 rows.push({
-                    rec: r, time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text,
+                    rec: r, kind: r.kind || 'photo', time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text,
                     hasGps: !!r.gps || r.gpsPending, noVehicle: !!r.noVehicle, gallery: r.source === 'gallery'
                 });
             });
@@ -584,16 +669,17 @@
             });
             serverRows.forEach(function (s) {
                 if (mine[s.clientId]) return;
+                var isText = s.kind === 'text';
                 rows.push({
-                    id: s.id, time: new Date(s.capturedAt),
-                    thumb: '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
+                    id: s.id, kind: s.kind || 'photo', time: new Date(s.capturedAt),
+                    thumb: isText ? null : '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
                     text: s.text, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
                 });
             });
             rows.sort(function (a, b) { return b.time - a.time; });
 
             $('waitingBar').hidden = waiting === 0;
-            $('waitingText').textContent = waiting === 1 ? '1 photo waiting to send' : waiting + ' photos waiting to send';
+            $('waitingText').textContent = waiting === 1 ? '1 item waiting to send' : waiting + ' items waiting to send';
 
             var list = $('list');
             list.textContent = '';
@@ -610,21 +696,29 @@
     function row(r) {
         var box = el('div', 'tl-mrow');
 
-        var tb = el('button', 'tl-mthumb');
-        tb.type = 'button';
-        tb.setAttribute('aria-label', 'Show photo');
-        var img = el('img');
-        if (r.thumb) img.src = r.thumb;
-        img.alt = '';
-        img.loading = 'lazy';
-        img.onerror = function () { img.style.visibility = 'hidden'; };
-        tb.appendChild(img);
-        tb.addEventListener('click', function () { openViewer(r); });
-        box.appendChild(tb);
+        var isText = r.kind === 'text';
+        if (isText) {
+            // Part 6c: a text note has no picture.
+            var nb = el('div', 'tl-mthumb tl-mnote');
+            nb.innerHTML = icon('chat-square-text');
+            box.appendChild(nb);
+        } else {
+            var tb = el('button', 'tl-mthumb');
+            tb.type = 'button';
+            tb.setAttribute('aria-label', 'Show photo');
+            var img = el('img');
+            if (r.thumb) img.src = r.thumb;
+            img.alt = '';
+            img.loading = 'lazy';
+            img.onerror = function () { img.style.visibility = 'hidden'; };
+            tb.appendChild(img);
+            tb.addEventListener('click', function () { openViewer(r); });
+            box.appendChild(tb);
+        }
 
         var mid = el('div', 'flex-grow-1 min-w-0');
         mid.appendChild(el('div', 'fw-semibold', when(r.time)));
-        if (r.text) mid.appendChild(el('div', 'small text-secondary text-truncate', r.text));
+        if (r.text) mid.appendChild(el('div', isText ? 'tl-mtext' : 'small text-secondary text-truncate', r.text));
         var tags = el('div', 'tl-mtags');
         if (!r.hasGps) tags.appendChild(tag('geo-alt-fill', 'No GPS', 'text-warning'));
         if (r.noVehicle) tags.appendChild(tag('truck', 'No vehicle', 'text-warning'));
@@ -654,7 +748,7 @@
         return box;
     }
 
-    // Decision C1: an unsent photo can be deleted, gone for good. Two taps, no pop-up.
+    // Decision C1: an unsent item can be deleted, gone for good. Two taps, no pop-up.
     function deleteButton(rec) {
         var b = el('button', 'btn btn-sm btn-outline-danger mt-1');
         b.type = 'button';
@@ -723,10 +817,12 @@
     startGps();
     badge();
     renderNote();
-    var wantList = new URLSearchParams(location.search).get('view') === 'list';
+    var wantView = new URLSearchParams(location.search).get('view');
     function start() {
         applyVehicle();
-        if (wantList) show('viewList'); else openCamera();
+        if (wantView === 'list') show('viewList');
+        else if (wantView === 'text') openText();
+        else openCamera();
         sendNow();
         TLQ.countWaiting().then(function (n) { if (n > 0) TLQ.requestSync(); }).catch(function () { });
     }

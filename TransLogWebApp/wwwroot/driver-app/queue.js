@@ -1,7 +1,8 @@
 // Part 6b2: the phone's media queue (IndexedDB) and the sender.
 // Shared by the pages (window.TLQ) and the service worker (importScripts, for Background Sync).
 //
-// One record per photo, key clientId:
+// One record per item (photo, or text note from part 6c), key clientId:
+//   kind: 'photo' (also when missing: items saved before 6c) | 'text' (no photo or thumb, the note is in text)
 //   state: 'waiting' (not on the server yet) | 'sent' | 'rejected' (the server said no; only Delete helps)
 //   photo (Blob, dropped once sent), thumb (Blob, kept 7 days for the offline list), key (upload key of the driver who took it)
 //   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
@@ -13,7 +14,7 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = '6b2';
+    var APP_VERSION = '6c';
 
     // ---- Database ----
     var dbp = null;
@@ -147,6 +148,7 @@
     function form(r) {
         var f = new FormData();
         f.append('clientId', r.clientId);
+        f.append('kind', r.kind || 'photo');
         f.append('source', r.source);
         f.append('capturedAt', r.capturedAt);
         f.append('appVersion', APP_VERSION);
@@ -167,7 +169,7 @@
             if (x.time) f.append('exifTime', x.time);
             if (x.lat != null && x.lng != null) { f.append('exifLat', x.lat); f.append('exifLng', x.lng); }
         }
-        f.append('file', r.photo, 'photo.jpg');
+        if (r.photo) f.append('file', r.photo, 'photo.jpg');
         if (r.thumb) f.append('thumb', r.thumb, 'thumb.jpg');
         return f;
     }
@@ -189,7 +191,7 @@
         if (res.status === 401) {
             // Expired or unknown key. Only renew it when it is this driver's current key, never with another login.
             var now = await currentKey();
-            if (now && now.key !== key) return { rejected: true, error: 'The upload key of this photo is no longer valid.' };
+            if (now && now.key !== key) return { rejected: true, error: 'The upload key of this item is no longer valid.' };
             var nk = await freshKey();
             if (!nk) return { needLogin: true };
             res = await post(nk.key, r);
@@ -198,7 +200,7 @@
         var body = await res.json().catch(function () { return {}; });
         if (res.ok) return { ok: true, id: body.id, noVehicle: !body.duplicate && !body.vehicle };
         if (res.status === 400 || res.status === 413 || res.status === 415)
-            return { rejected: true, error: body.error || 'The server did not accept this photo (' + res.status + ').' };
+            return { rejected: true, error: body.error || 'The server did not accept this item (' + res.status + ').' };
         return { later: true, error: 'Server problem (' + res.status + '). It will try again.' };
     }
 

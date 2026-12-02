@@ -33,7 +33,7 @@ public enum MediaStatus
 }
 
 /// <summary>
-/// One photo (later also video, voice note or text) sent by a driver. Media are the facts of the timeline:
+/// One photo, text note (part 6c), or later video or voice note, sent by a driver. Media are the facts of the timeline:
 /// a row and its file never change after upload. Points, segments and documents are built from them later and can
 /// be rebuilt at any time. The file lives on disk (MediaStorage), never in the database.
 /// </summary>
@@ -60,8 +60,8 @@ public class Media
 
     public MediaSource Source { get; set; }
 
-    /// <summary>Relative path of the file in the files folder.</summary>
-    public string FilePath { get; set; } = "";
+    /// <summary>Relative path of the file in the files folder. Empty for a text note (part 6c: the text is in ContextText).</summary>
+    public string? FilePath { get; set; }
 
     /// <summary>Relative path of the small preview the phone made. Empty when it sent none.</summary>
     public string? ThumbPath { get; set; }
@@ -108,8 +108,11 @@ public class Media
     /// <summary>UTC. When the server got it.</summary>
     public DateTime UploadedAt { get; set; }
 
-    /// <summary>Text the driver typed with it.</summary>
+    /// <summary>Text the driver typed with it. For a text note (Kind = Text) this is the note itself.</summary>
     public string? ContextText { get; set; }
+
+    /// <summary>Part 6c, for voice notes and videos later: length in seconds.</summary>
+    public double? DurationSec { get; set; }
 
     public MediaStatus Status { get; set; }
 

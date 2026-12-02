@@ -11,9 +11,9 @@
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6b3" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6b3" />
-    <link rel="stylesheet" href="/driver-app/capture.css?v=6b3" />
+    <link rel="stylesheet" href="/css/site.css?v=6c" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=6c" />
+    <link rel="stylesheet" href="/driver-app/capture.css?v=6c" />
 </head>
 <body>
     <header class="tl-header">
@@ -46,7 +46,7 @@
         <div class="tl-card text-center py-4">
             <svg class="bi tl-blocked-icon mb-2" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg>
             <h1 class="h4">Link a vehicle first</h1>
-            <p class="text-secondary mb-3" id="blockedText">Photos are always saved with your vehicle.</p>
+            <p class="text-secondary mb-3" id="blockedText">Everything you send is saved with your vehicle.</p>
             <div class="d-grid gap-2">
                 <a class="btn btn-tl btn-lg" href="/driver/vehicle" id="blockedLink" hidden>Choose my vehicle</a>
                 <button type="button" class="btn btn-outline-secondary" data-go="list">My media</button>
@@ -61,9 +61,15 @@
                 <h1 class="h3 mb-0">My media</h1>
                 <div class="small text-secondary">Last 7 days</div>
             </div>
-            <button type="button" class="btn btn-tl btn-lg" id="another">
-                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg> Another photo
-            </button>
+            <!-- Part 6c: new photo or new text note. -->
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-tl btn-lg" id="another" aria-label="New photo">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-fill"></use></svg> Photo
+                </button>
+                <button type="button" class="btn btn-tl btn-lg" id="anotherText" aria-label="New text note">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text
+                </button>
+            </div>
         </div>
         <div class="tl-card d-flex align-items-center justify-content-between gap-2 mb-3 py-2" id="waitingBar" hidden>
             <span class="text-warning fw-semibold">
@@ -76,7 +82,29 @@
         <p class="small text-warning mb-2" id="listNote" hidden></p>
         <p class="mb-3" id="loginLink" hidden><a class="btn btn-tl btn-sm" href="/driver/login?ReturnUrl=%2Fdriver%2Fcapture%3Fview%3Dlist">Log in</a></p>
         <div id="list" class="d-grid gap-2"></div>
-        <p class="text-secondary" id="listEmpty" hidden>No photos in the last 7 days.</p>
+        <p class="text-secondary" id="listEmpty" hidden>Nothing sent in the last 7 days.</p>
+    </main>
+
+    <!-- Part 6c: a text note on its own. Saved on the phone at Send, like a photo. -->
+    <main class="container py-4" id="viewText" hidden style="max-width: 640px">
+        <h1 class="h3 mb-3">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text note
+        </h1>
+        <label class="visually-hidden" for="txText">Note</label>
+        <textarea class="form-control form-control-lg mb-2" id="txText" rows="6" maxlength="2000" placeholder="Type your note"></textarea>
+        <div class="d-flex justify-content-between small mb-3">
+            <span id="txGps"></span>
+            <span class="text-secondary" id="txCount">0 / 2000</span>
+        </div>
+        <div class="small text-danger mb-2" id="txError" hidden></div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-lg flex-fill" id="txCancel">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#x-lg"></use></svg> Cancel
+            </button>
+            <button type="button" class="btn btn-tl btn-lg flex-fill" id="txSend" disabled>
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cloud-arrow-up"></use></svg> Send
+            </button>
+        </div>
     </main>
 
     <!-- Camera: full screen. -->
@@ -154,7 +182,7 @@
     </div>
 
     <script src="/lib/exifr/lite.umd.js"></script>
-    <script src="/driver-app/queue.js?v=6b3"></script>
-    <script src="/driver-app/capture.js?v=6b3"></script>
+    <script src="/driver-app/queue.js?v=6c"></script>
+    <script src="/driver-app/capture.js?v=6c"></script>
 </body>
 </html>

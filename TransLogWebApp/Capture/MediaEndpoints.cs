@@ -10,7 +10,7 @@ namespace TransLogWebApp.Capture;
 /// The phone's side of capture:
 /// <list type="bullet">
 /// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
-/// <item><c>POST /api/driver/media</c> (upload key): one photo with its details. Sending the same item again is fine.</item>
+/// <item><c>POST /api/driver/media</c> (upload key): one photo or text note (part 6c) with its details. Sending the same item again is fine.</item>
 /// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
 /// <item><c>GET /api/driver/media/recent</c> (logged in as a driver): his own items of the last 7 days.</item>
 /// <item><c>GET /files/media/{id}</c>: the photo (<c>?thumb=1</c> for the preview), for the office and the driver himself.</item>
@@ -20,6 +20,7 @@ public static class MediaEndpoints
 {
     public const int MaxPhotoBytes = 20 * 1024 * 1024;
     public const int MaxThumbBytes = 300 * 1024;
+    public const int MaxTextLength = 2000;
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -77,6 +78,7 @@ public static class MediaEndpoints
                     Vehicle = m.Vehicle != null ? m.Vehicle.RegistrationNo : null,
                     Gallery = m.Source == MediaSource.Gallery,
                     Text = m.ContextText,
+                    m.Kind,
                 })
                 .ToListAsync();
 
@@ -91,6 +93,7 @@ public static class MediaEndpoints
                 vehicle = r.Vehicle,
                 gallery = r.Gallery,
                 text = r.Text,
+                kind = r.Kind == MediaKind.Text ? "text" : "photo",
             });
             return Results.Json(new { items });
         }).RequireAuthorization(Policies.DriverMember);
@@ -107,7 +110,8 @@ public static class MediaEndpoints
                 .Where(m => m.Id == id && m.CompanyId == companyId && (office || m.DriverId == userId))
                 .Select(m => new { m.FilePath, m.ThumbPath, m.ContentType })
                 .FirstOrDefaultAsync();
-            if (row is null)
+            // A text note has no file.
+            if (row is null || row.FilePath is null)
                 return Results.NotFound();
 
             var wantThumb = ctx.Request.Query["thumb"] == "1" && row.ThumbPath is not null;
@@ -129,7 +133,7 @@ public static class MediaEndpoints
         if (await keys.CheckAsync(ctx.Request) is not { } owner)
             return Results.Unauthorized();
         if (!ctx.Request.HasFormContentType)
-            return Bad("Send the photo as a form.");
+            return Bad("Send the item as a form.");
 
         var form = await ctx.Request.ReadFormAsync();
         if (!Guid.TryParse(form["clientId"], out var clientId) || clientId == Guid.Empty)
@@ -143,22 +147,35 @@ public static class MediaEndpoints
         if (existing is long existingId)
             return Results.Json(new { id = existingId, duplicate = true });
 
-        var file = form.Files["file"];
-        if (file is null || file.Length == 0)
-            return Bad("No photo was sent.");
-        if (file.Length > MaxPhotoBytes)
-            return Bad("The photo is too big.");
-        var photo = await ReadAll(file);
-        if (JpegInfo.Read(photo) is not { } size)
-            return Bad("That file is not a JPEG photo.");
-
-        byte[]? thumb = null;
-        var thumbFile = form.Files["thumb"];
-        if (thumbFile is { Length: > 0 and <= MaxThumbBytes })
+        // Part 6c: a text note has no file, only the text.
+        var isText = form["kind"] == "text";
+        byte[]? photo = null, thumb = null;
+        (int Width, int Height)? size = null;
+        string? text = UploadKeys.Cut(form["text"], MaxTextLength);
+        if (isText)
         {
-            thumb = await ReadAll(thumbFile);
-            if (JpegInfo.Read(thumb) is null)
-                thumb = null;
+            if (string.IsNullOrWhiteSpace(text))
+                return Bad("The note is empty.");
+        }
+        else
+        {
+            var file = form.Files["file"];
+            if (file is null || file.Length == 0)
+                return Bad("No photo was sent.");
+            if (file.Length > MaxPhotoBytes)
+                return Bad("The photo is too big.");
+            photo = await ReadAll(file);
+            if (JpegInfo.Read(photo) is not { } jpeg)
+                return Bad("That file is not a JPEG photo.");
+            size = jpeg;
+
+            var thumbFile = form.Files["thumb"];
+            if (thumbFile is { Length: > 0 and <= MaxThumbBytes })
+            {
+                thumb = await ReadAll(thumbFile);
+                if (JpegInfo.Read(thumb) is null)
+                    thumb = null;
+            }
         }
 
         var now = DateTime.UtcNow;
@@ -179,14 +196,14 @@ public static class MediaEndpoints
             DriverId = owner.UserId,
             VehicleId = vehicleId,
             ClientId = clientId,
-            Kind = MediaKind.Photo,
+            Kind = isText ? MediaKind.Text : MediaKind.Photo,
             Source = form["source"] == "gallery" ? MediaSource.Gallery : MediaSource.Camera,
-            FilePath = baseName + ".jpg",
+            FilePath = isText ? null : baseName + ".jpg",
             ThumbPath = thumb is null ? null : baseName + "_t.jpg",
-            ContentType = "image/jpeg",
-            Bytes = photo.Length,
-            Width = size.Width,
-            Height = size.Height,
+            ContentType = isText ? "text/plain" : "image/jpeg",
+            Bytes = isText ? System.Text.Encoding.UTF8.GetByteCount(text!) : photo!.Length,
+            Width = size?.Width,
+            Height = size?.Height,
             CapturedAt = capturedAt,
             CapturedLat = Lat(form["lat"]),
             CapturedLng = Lng(form["lng"]),
@@ -196,11 +213,11 @@ public static class MediaEndpoints
             GpsHeading = Num(form["heading"]),
             GpsSpeed = Num(form["speed"]),
             GpsAt = Time(form["gpsAt"]),
-            ExifTime = LocalTime(form["exifTime"]),
-            ExifLat = Lat(form["exifLat"]),
-            ExifLng = Lng(form["exifLng"]),
+            ExifTime = isText ? null : LocalTime(form["exifTime"]),
+            ExifLat = isText ? null : Lat(form["exifLat"]),
+            ExifLng = isText ? null : Lng(form["exifLng"]),
             UploadedAt = now,
-            ContextText = UploadKeys.Cut(form["text"], 2000),
+            ContextText = string.IsNullOrWhiteSpace(text) ? null : text,
             Status = MediaStatus.New,
             AppVersion = UploadKeys.Cut(form["appVersion"], 40),
             UploadKeyId = owner.KeyId,
@@ -218,7 +235,8 @@ public static class MediaEndpoints
         }
 
         // Files first: a row never points at a missing file.
-        await storage.WriteAsync(m.FilePath, photo);
+        if (photo is not null)
+            await storage.WriteAsync(m.FilePath!, photo);
         if (thumb is not null)
             await storage.WriteAsync(m.ThumbPath!, thumb);
 
