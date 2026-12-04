@@ -10,6 +10,9 @@
 //   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
 //   savedAt (ms), serverId, noVehicle, sentAt (ISO), error
 //   quickPickId, quickPick (part 6d: the pick's id and its text, for the list)
+//
+// GPS upgrade (gps2): polled positions wait in kv 'gpsQueue' (an array, oldest first, at most GPS_MAX) as
+//   { id, key, at, lat, lng, accuracy, altitude, altitudeAccuracy, speed, heading } and go up in batches to /api/driver/gps.
 (function (g) {
     'use strict';
 
@@ -17,8 +20,10 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = '6f1a';
+    var APP_VERSION = 'gps2';
     var CHUNK = 2 * 1024 * 1024;   // part 6f1: a video goes up in pieces of this size
+    var GPS_MAX = 5000;     // gps2: most positions kept on the phone while offline (oldest dropped)
+    var GPS_BATCH = 200;    // gps2: positions per call
 
     // ---- Database ----
     var dbp = null;
@@ -81,6 +86,24 @@
     function kvGet(k) { return tx('kv', 'readonly', function (s) { return s.get(k); }); }
     function kvSet(k, v) {
         return tx('kv', 'readwrite', function (s) { return v == null ? s.delete(k) : s.put(v, k); });
+    }
+
+    // gps2: read, change and write one kv value in one transaction (pages and the worker may touch it at the same time).
+    function kvChange(k, fn) {
+        return open().then(function (d) {
+            return new Promise(function (resolve, reject) {
+                var t = d.transaction('kv', 'readwrite');
+                var s = t.objectStore('kv');
+                var out;
+                var r = s.get(k);
+                r.onsuccess = function () {
+                    out = fn(r.result);
+                    if (out == null) s.delete(k); else s.put(out, k);
+                };
+                t.oncomplete = function () { resolve(out); };
+                t.onerror = t.onabort = function () { reject(t.error); };
+            });
+        });
     }
 
     // ---- Change notices: this page (listeners) and other pages / the service worker (BroadcastChannel) ----
@@ -263,6 +286,99 @@
         return { later: true, error: 'Server problem (' + res.status + '). It will try again.' };
     }
 
+    // ---- gps2: polled positions ----
+    // Adds one position (from gps.js) to the phone's list, with the driver's current upload key.
+    async function addFix(fix) {
+        var k = await currentKey();
+        fix.key = k ? k.key : null;
+        await kvChange('gpsQueue', function (list) {
+            list = list || [];
+            list.push(fix);
+            if (list.length > GPS_MAX) list = list.slice(list.length - GPS_MAX);
+            return list;
+        });
+    }
+
+    function countFixes() {
+        return kvGet('gpsQueue').then(function (l) { return (l || []).length; });
+    }
+
+    // Takes ids off the list (sent, or refused for good).
+    function dropFixes(ids) {
+        var gone = {};
+        ids.forEach(function (id) { gone[id] = true; });
+        return kvChange('gpsQueue', function (list) {
+            list = (list || []).filter(function (f) { return !gone[f.id]; });
+            return list.length ? list : null;
+        });
+    }
+
+    // Sends the waiting positions in batches. Returns { sent, left, offline, needLogin }. Never throws.
+    var fixesRunning = null;
+    function sendFixes() {
+        if (!fixesRunning) {
+            fixesRunning = runFixes().catch(function () { return { sent: 0, left: -1, offline: true }; })
+                .then(function (r) { fixesRunning = null; return r; });
+        }
+        return fixesRunning;
+    }
+
+    async function runFixes() {
+        var out = { sent: 0, left: 0, offline: false, needLogin: false };
+        var cur = await currentKey();
+        for (var round = 0; round < 50; round++) {
+            var list = (await kvGet('gpsQueue')) || [];
+            if (!list.length) break;
+            // Positions saved before the phone had a key go with the current key.
+            var key = list[0].key || (cur && cur.key);
+            if (!key) {
+                cur = await freshKey();
+                if (!cur) { out.needLogin = true; out.left = list.length; break; }
+                key = cur.key;
+            }
+            var batch = list.filter(function (f) { return (f.key || (cur && cur.key)) === key; }).slice(0, GPS_BATCH);
+            var res;
+            try {
+                res = await postFixes(key, batch);
+                if (res.status === 401 && cur && cur.key === key) {
+                    // This driver's key ran out: renew it with the login (only for his own current key).
+                    var nk = await freshKey();
+                    if (!nk) { out.needLogin = true; out.left = list.length; break; }
+                    cur = nk;
+                    res = await postFixes(nk.key, batch);
+                }
+            } catch (e) {
+                out.offline = true;
+                out.left = list.length;
+                break;
+            }
+            if (res.ok || res.status === 400 || res.status === 401 || res.status === 413) {
+                // Stored, or never going to be (bad batch, or another driver's key that is no longer valid): off the list.
+                await dropFixes(batch.map(function (f) { return f.id; }));
+                if (res.ok) out.sent += batch.length;
+                continue;
+            }
+            out.left = list.length;   // 409 or a server problem: try again next time
+            break;
+        }
+        return out;
+    }
+
+    function postFixes(key, batch) {
+        return fetch('/api/driver/gps', {
+            method: 'POST',
+            headers: { 'X-Upload-Key': key, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fixes: batch.map(function (f) {
+                    return {
+                        id: f.id, at: f.at, lat: f.lat, lng: f.lng, accuracy: f.accuracy, altitude: f.altitude,
+                        altitudeAccuracy: f.altitudeAccuracy, speed: f.speed, heading: f.heading
+                    };
+                })
+            })
+        });
+    }
+
     async function cleanup() {
         var limit = Date.now() - KEEP_DAYS * 86400000;
         var list = await all();
@@ -314,6 +430,12 @@
                 break;
             }
         }
+        // gps2: the polled positions go too (also from the service worker, after the app is closed).
+        if (!out.offline && !out.needLogin) {
+            var gf = await sendFixes();
+            if (gf.offline) out.offline = true;
+            out.gpsLeft = gf.left > 0 ? gf.left : 0;
+        }
         await kvSet('lastRun', { at: Date.now(), offline: out.offline, needLogin: out.needLogin, error: out.error });
         notify();
         return out;
@@ -350,6 +472,7 @@
         kvGet: kvGet, onChange: onChange, sending: function () { return sending; },
         progress: function () { return progress; },
         checkOwner: checkOwner, keyForNewItem: keyForNewItem,
-        sendAll: sendAll, requestSync: requestSync, countWaiting: countWaiting
+        sendAll: sendAll, requestSync: requestSync, countWaiting: countWaiting,
+        addFix: addFix, sendFixes: sendFixes, countFixes: countFixes
     };
 })(self);

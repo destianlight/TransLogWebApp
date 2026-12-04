@@ -18,7 +18,7 @@
                 <span class="text-body-secondary small">@Model.Rows.Count position@(Model.Rows.Count == 1 ? "" : "s")</span>
             }
         </div>
-        <p class="text-body-secondary small mb-4">Every position your drivers' phones sent, in time order (South African time). Today only from photos, videos, voice and text notes; continuous tracking comes with the driver app.</p>
+        <p class="text-body-secondary small mb-4">Every position your drivers' phones sent, in time order (South African time). Positions come with every photo, video, voice and text note, and from the driver app while it is open on the phone (about every 5 minutes when parked, every minute or 300 m when moving). Nothing is logged while the app is closed.</p>
 
         <form method="get" class="row g-2 align-items-end mb-3">
             <div class="col-6 col-md-3">
@@ -98,7 +98,7 @@
             <p class="small text-body-secondary mb-4">
                 <span class="tl-gps-dot" style="background:#f7931e"></span> Capture
                 <span class="tl-gps-dot ms-3" style="background:#0d6efd"></span> Photo's own position
-                <span class="tl-gps-dot ms-3" style="background:#6c757d"></span> Other
+                <span class="tl-gps-dot ms-3" style="background:#6c757d"></span> App open (polled)
                 · line in time order, green = first, red = last
             </p>
 
