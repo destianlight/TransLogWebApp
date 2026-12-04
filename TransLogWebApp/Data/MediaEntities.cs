@@ -128,6 +128,12 @@ public class Media
 
     /// <summary>The upload key the phone used (no database link, so removing keys leaves media alone).</summary>
     public int? UploadKeyId { get; set; }
+
+    /// <summary>GPS upgrade: the fix the TransLog app took with this item, in the GPS log. Empty when it had none (and for items from before the GPS log).</summary>
+    public long? CaptureGpsFixId { get; set; }
+
+    /// <summary>GPS upgrade: the position written inside a gallery photo, in the GPS log. Empty when the photo had none (or no date with it).</summary>
+    public long? ExifGpsFixId { get; set; }
 }
 
 /// <summary>

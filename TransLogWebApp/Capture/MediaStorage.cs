@@ -67,8 +67,21 @@ public class MediaStorage(IConfiguration config, IWebHostEnvironment env)
             m.QuickPickText,
             m.DurationSec,
             m.AppVersion,
+            m.CaptureGpsFixId,
+            m.ExifGpsFixId,
         };
         return File.WriteAllTextAsync(FullPath(baseName + ".json"), JsonSerializer.Serialize(details, JsonOptions));
+    }
+
+    /// <summary>
+    /// For now (to be replaced later): removes every file of a media item for good: the file, the preview and the
+    /// details file. The folder name comes from the upload time, as when it was stored.
+    /// </summary>
+    public void DeleteAllFiles(Media m)
+    {
+        TryDelete(m.FilePath);
+        TryDelete(m.ThumbPath);
+        TryDelete(BaseName(m.CompanyId, m.UploadedAt, m.ClientId) + ".json");
     }
 
     public void TryDelete(string? relative)

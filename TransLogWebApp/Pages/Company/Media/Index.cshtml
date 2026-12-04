@@ -14,6 +14,11 @@
         </div>
         <p class="text-body-secondary small mb-4">Everything your drivers sent from their phones, newest first. Nothing here is checked yet.</p>
 
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
         <form method="get" class="row g-2 align-items-end mb-4">
             <div class="col-6 col-md-3">
                 <label class="form-label small mb-1" for="driverId">Driver</label>

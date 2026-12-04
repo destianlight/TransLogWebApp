@@ -251,11 +251,7 @@ public static class MediaEndpoints
         var capturedAt = Time(form["capturedAt"]) is DateTime c && c <= now.AddMinutes(10) ? c : now;
 
         // The vehicle the driver had at that moment, from the link history.
-        var vehicleId = await db.DriverVehicleLinks.AsNoTracking()
-            .Where(l => l.DriverId == owner.UserId && l.LinkedAt <= capturedAt && (l.UnlinkedAt == null || l.UnlinkedAt > capturedAt))
-            .OrderByDescending(l => l.LinkedAt)
-            .Select(l => (int?)l.VehicleId)
-            .FirstOrDefaultAsync();
+        var vehicleId = await VehicleAtAsync(db, owner.UserId, capturedAt);
 
         var baseName = MediaStorage.BaseName(owner.CompanyId, now, clientId);
         var m = new Media
@@ -333,21 +329,30 @@ public static class MediaEndpoints
         if (thumb is not null)
             await storage.WriteAsync(m.ThumbPath!, thumb);
 
-        db.Media.Add(m);
-        try
+        // GPS upgrade: the item and its fixes in the GPS log are stored together, or not at all.
+        await using (var tx = await db.Database.BeginTransactionAsync())
         {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException)
-        {
-            // The same item arrived twice at the same moment: the other request stored it (same file names).
-            var other = await db.Media.AsNoTracking()
-                .Where(x => x.DriverId == owner.UserId && x.ClientId == clientId)
-                .Select(x => (long?)x.Id)
-                .FirstOrDefaultAsync();
-            if (other is long otherId)
-                return Results.Json(new { id = otherId, duplicate = true });
-            throw;
+            db.Media.Add(m);
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                await tx.RollbackAsync();
+                db.ChangeTracker.Clear();
+                // The same item arrived twice at the same moment: the other request stored it (same file names).
+                var other = await db.Media.AsNoTracking()
+                    .Where(x => x.DriverId == owner.UserId && x.ClientId == clientId)
+                    .Select(x => (long?)x.Id)
+                    .FirstOrDefaultAsync();
+                if (other is long otherId)
+                    return Results.Json(new { id = otherId, duplicate = true });
+                throw;
+            }
+
+            await AddGpsFixesAsync(db, m, now);
+            await tx.CommitAsync();
         }
 
         // Part 6f1: the video is stored, so its pieces can go.
@@ -379,6 +384,72 @@ public static class MediaEndpoints
 
         return Results.Json(new { id = m.Id, duplicate = false, vehicle = vehicleId is not null });
     }
+
+    /// <summary>
+    /// GPS upgrade: writes the item's positions to the GPS log and links them to the item.
+    /// Capture = where the phone was (GPS time, else the capture time). Exif = the position inside a gallery photo,
+    /// only when the photo also has its own date (a position without a time is no use to the log).
+    /// The Media row keeps its own GPS columns for now, so older items and today's pages work as before.
+    /// </summary>
+    private static async Task AddGpsFixesAsync(AppDbContext db, Media m, DateTime now)
+    {
+        GpsFix? capture = null, exif = null;
+        if (m.CapturedLat is double lat && m.CapturedLng is double lng)
+        {
+            var at = m.GpsAt is DateTime g && g <= now.AddMinutes(10) ? g : m.CapturedAt;
+            capture = new GpsFix
+            {
+                CompanyId = m.CompanyId,
+                DriverId = m.DriverId,
+                VehicleId = at == m.CapturedAt ? m.VehicleId : await VehicleAtAsync(db, m.DriverId, at),
+                Source = GpsSource.Capture,
+                RecordedAt = at,
+                ReceivedAt = now,
+                Lat = lat,
+                Lng = lng,
+                Accuracy = m.GpsAccuracy,
+                Altitude = m.GpsAltitude,
+                AltitudeAccuracy = m.GpsAltitudeAccuracy,
+                Speed = m.GpsSpeed,
+                Heading = m.GpsHeading,
+                MediaId = m.Id,
+            };
+            db.GpsFixes.Add(capture);
+        }
+        if (m.ExifLat is double elat && m.ExifLng is double elng && m.ExifTime is DateTime exifLocal)
+        {
+            // The photo's own date is the phone's local time: South Africa is always UTC+2.
+            var at = DateTime.SpecifyKind(exifLocal.AddHours(-2), DateTimeKind.Utc);
+            exif = new GpsFix
+            {
+                CompanyId = m.CompanyId,
+                DriverId = m.DriverId,
+                VehicleId = await VehicleAtAsync(db, m.DriverId, at),
+                Source = GpsSource.Exif,
+                RecordedAt = at,
+                ReceivedAt = now,
+                Lat = elat,
+                Lng = elng,
+                MediaId = m.Id,
+            };
+            db.GpsFixes.Add(exif);
+        }
+        if (capture is null && exif is null)
+            return;
+
+        await db.SaveChangesAsync();
+        m.CaptureGpsFixId = capture?.Id;
+        m.ExifGpsFixId = exif?.Id;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>The vehicle a driver was linked to at a moment, from the link history.</summary>
+    private static Task<int?> VehicleAtAsync(AppDbContext db, int driverId, DateTime at) =>
+        db.DriverVehicleLinks.AsNoTracking()
+            .Where(l => l.DriverId == driverId && l.LinkedAt <= at && (l.UnlinkedAt == null || l.UnlinkedAt > at))
+            .OrderByDescending(l => l.LinkedAt)
+            .Select(l => (int?)l.VehicleId)
+            .FirstOrDefaultAsync();
 
     private static IResult Bad(string message) => Results.BadRequest(new { error = message });
 

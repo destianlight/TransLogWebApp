@@ -1,0 +1,150 @@
+@page "/company/gps"
+@model TransLogWebApp.Pages.Company.GpsModel
+@using System.Globalization
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "GPS log";
+    ViewData["Area"] = "company";
+    var inv = CultureInfo.InvariantCulture;
+    var picked = Model.DriverId != null || Model.VehicleId != null;
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h1 class="tl-h2 mb-0">GPS log@(picked ? $" – {Model.Who}" : "")</h1>
+            @if (picked)
+            {
+                <span class="text-body-secondary small">@Model.Rows.Count position@(Model.Rows.Count == 1 ? "" : "s")</span>
+            }
+        </div>
+        <p class="text-body-secondary small mb-4">Every position your drivers' phones sent, in time order (South African time). Today only from photos, videos, voice and text notes; continuous tracking comes with the driver app.</p>
+
+        <form method="get" class="row g-2 align-items-end mb-3">
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="driverId">Driver</label>
+                <select class="form-select" id="driverId" name="driverId">
+                    <option value="">-</option>
+                    @foreach (var o in Model.Drivers)
+                    {
+                        <option value="@o.Value" selected="@(o.Value == Model.DriverId?.ToString())">@o.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="vehicleId">or Vehicle</label>
+                <select class="form-select" id="vehicleId" name="vehicleId">
+                    <option value="">-</option>
+                    @foreach (var o in Model.Vehicles)
+                    {
+                        <option value="@o.Value" selected="@(o.Value == Model.VehicleId?.ToString())">@o.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="day">Day</label>
+                <input class="form-control" type="date" id="day" name="day" value="@(Model.Day?.ToString("yyyy-MM-dd"))" />
+            </div>
+            <div class="col-6 col-md-3 d-flex gap-2">
+                <button class="btn btn-tl flex-grow-1" type="submit">Show</button>
+                <a class="btn btn-outline-secondary" href="/company/gps">Clear</a>
+            </div>
+        </form>
+
+        <div class="d-flex justify-content-between mb-3">
+            <a class="btn btn-sm btn-outline-secondary" href="@Model.DayUrl(-1)">&larr; Day before</a>
+            <a class="btn btn-sm btn-outline-secondary" href="@Model.DayUrl(1)">Day after &rarr;</a>
+        </div>
+
+        @if (!picked)
+        {
+            if (Model.Summary.Count == 0)
+            {
+                <div class="tl-card"><p class="mb-0">No positions on this day.</p></div>
+            }
+            else
+            {
+                <div class="tl-card p-0">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th class="ps-3">Driver</th><th>Positions</th><th>First</th><th>Last</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in Model.Summary)
+                            {
+                                <tr>
+                                    <td class="ps-3"><a href="/company/gps?driverId=@s.DriverId&day=@(Model.Day?.ToString("yyyy-MM-dd"))">@s.Driver</a></td>
+                                    <td>@s.Count</td>
+                                    <td>@GpsModel.Sa(s.First)</td>
+                                    <td>@GpsModel.Sa(s.Last)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        else if (Model.Rows.Count == 0)
+        {
+            <div class="tl-card"><p class="mb-0">No positions on this day.</p></div>
+        }
+        else
+        {
+            if (Model.Capped)
+            {
+                <div class="alert alert-warning small">Only the first @GpsModel.MaxRows positions of the day are shown.</div>
+            }
+
+            <link rel="stylesheet" href="/lib/leaflet/leaflet.css" />
+            <div id="gpsMap" class="rounded border mb-2" style="height: 60vh; min-height: 320px"></div>
+            <p class="small text-body-secondary mb-4">
+                <span class="tl-gps-dot" style="background:#f7931e"></span> Capture
+                <span class="tl-gps-dot ms-3" style="background:#0d6efd"></span> Photo's own position
+                <span class="tl-gps-dot ms-3" style="background:#6c757d"></span> Other
+                · line in time order, green = first, red = last
+            </p>
+
+            <div class="tl-card p-0 table-responsive">
+                <table class="table table-sm small align-middle mb-0">
+                    <thead>
+                        <tr><th class="ps-3">Time</th><th>Source</th><th>Position</th><th>±</th><th>Speed</th><th>Altitude</th><th>Vehicle</th><th>Item</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Rows)
+                        {
+                            <tr class="@(Model.At is long at && r.MediaId == at ? "table-warning" : "")">
+                                <td class="ps-3 text-nowrap">@GpsModel.Sa(r.RecordedAt)</td>
+                                <td>@GpsModel.SourceName(r.Source)</td>
+                                <td class="text-nowrap">
+                                    <a href="#" class="tl-gps-go" data-id="@r.Id">@r.Lat.ToString("0.00000", inv), @r.Lng.ToString("0.00000", inv)</a>
+                                </td>
+                                <td>@(r.Accuracy is double acc ? acc.ToString("0", inv) + " m" : "-")</td>
+                                <td class="text-nowrap">@(r.Speed is double spd ? (spd * 3.6).ToString("0", inv) + " km/h" : "-")@(r.Heading is double h ? $" {h.ToString("0", inv)}°" : "")</td>
+                                <td class="text-nowrap">@(r.Altitude is double alt ? alt.ToString("0", inv) + " m" : "-")@(r.AltitudeAccuracy is double aa ? $" ±{aa.ToString("0", inv)}" : "")</td>
+                                <td>@(r.Vehicle ?? "-")</td>
+                                <td>
+                                    @if (r.MediaId is long mid)
+                                    {
+                                        <a href="/company/media/@mid">@mid</a>
+                                    }
+                                    else
+                                    {
+                                        <span>-</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <script type="application/json" id="gpsData">@Html.Raw(Model.MapJson())</script>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    @if (picked && Model.Rows.Count > 0)
+    {
+        <script src="/lib/leaflet/leaflet.js"></script>
+        <script src="/js/gps-map.js" asp-append-version="true"></script>
+    }
+}

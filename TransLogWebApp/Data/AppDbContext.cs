@@ -22,6 +22,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<QuickPickUsage> QuickPickUsages => Set<QuickPickUsage>();
 
+    public DbSet<GpsFix> GpsFixes => Set<GpsFix>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -70,6 +72,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // Part 6d: picks are never deleted, so the link always holds.
             m.HasOne(x => x.QuickPick).WithMany().HasForeignKey(x => x.QuickPickId).OnDelete(DeleteBehavior.Restrict);
             m.Property(x => x.QuickPickText).HasMaxLength(QuickPick.MaxText);
+            // GPS upgrade: the item points at its fixes in the GPS log.
+            m.HasOne<GpsFix>().WithMany().HasForeignKey(x => x.CaptureGpsFixId).OnDelete(DeleteBehavior.Restrict);
+            m.HasOne<GpsFix>().WithMany().HasForeignKey(x => x.ExifGpsFixId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // GPS upgrade: one log for all GPS. Many rows per vehicle per day, so the indexes follow the questions asked.
+        b.Entity<GpsFix>(g =>
+        {
+            g.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            g.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            g.HasIndex(x => new { x.DriverId, x.RecordedAt });
+            g.HasIndex(x => new { x.VehicleId, x.RecordedAt });
+            g.HasIndex(x => new { x.CompanyId, x.RecordedAt });
+            g.HasIndex(x => x.MediaId);
+            // A fix re-sent by a device is stored once.
+            g.HasIndex(x => new { x.DriverId, x.ClientFixId }).IsUnique().HasFilter("[ClientFixId] IS NOT NULL");
         });
 
         // Part 6d: quick picks, one list per company and media kind.

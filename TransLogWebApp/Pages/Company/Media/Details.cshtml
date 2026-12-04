@@ -25,6 +25,11 @@
             </div>
         </div>
 
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
         <div class="row g-4">
             <div class="col-lg-7">
                 @if (m.Kind == MediaKind.Text)
@@ -117,7 +122,7 @@
                         </tr>
                         @if (m.Altitude is double alt)
                         {
-                            <tr><th class="fw-normal text-body-secondary">Altitude</th><td>@alt.ToString("0", inv) m</td></tr>
+                            <tr><th class="fw-normal text-body-secondary">Altitude</th><td>@alt.ToString("0", inv) m@(m.AltitudeAccuracy is double altAcc ? $" (± {altAcc.ToString("0", inv)} m)" : "")</td></tr>
                         }
                         @if (m.Speed is double spd)
                         {
@@ -152,6 +157,25 @@
                         <tr><th class="fw-normal text-body-secondary">Number</th><td>@m.Id</td></tr>
                     </tbody>
                 </table>
+
+                @* GPS upgrade: the driver's GPS log for that day, with this item's time marked. *@
+                <a class="btn btn-sm btn-outline-secondary" href="/company/gps?driverId=@m.DriverId&day=@(m.CapturedAt.AddHours(2).ToString("yyyy-MM-dd"))&at=@m.Id">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> GPS log for that day
+                </a>
+
+                @if (Model.CanDelete)
+                {
+                    @* For now (to be replaced later): delete for good. *@
+                    <div class="tl-card border-danger mt-4">
+                        <h2 class="h6 text-danger mb-1">Delete for good</h2>
+                        <p class="small text-body-secondary mb-2">Removes this item, its files and its GPS fixes. It cannot be undone.</p>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@m.Id" onsubmit="return confirm('Delete item @m.Id for good? This cannot be undone.');">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">
+                                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#trash"></use></svg> Delete for good
+                            </button>
+                        </form>
+                    </div>
+                }
             </div>
         </div>
     </div>

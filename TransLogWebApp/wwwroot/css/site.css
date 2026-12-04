@@ -286,3 +286,7 @@ a.tl-card-link:hover, a.tl-card-link:focus-visible { border-color: var(--tl-oran
 .tl-avatar-lg { width: 72px; height: 72px; font-size: 1.4rem; }
 .tl-avatar-xl { width: 200px; height: 200px; font-size: 3.5rem; }
 canvas.tl-avatar { padding: 0; }
+
+/* GPS upgrade: GPS log map key */
+.tl-gps-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; border: 1px solid rgba(0,0,0,.4); vertical-align: middle; }
+#gpsMap { background: var(--bs-secondary-bg); }
