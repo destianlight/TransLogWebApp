@@ -1,10 +1,11 @@
-// GPS upgrade (gps2): logs the phone's position while the driver app is open (home and capture pages) and sends it
+// GPS upgrade (gps2, gps2a): logs the phone's position while the driver app is open (home and capture pages) and sends it
 // to the server's GPS log. A web page cannot track in the background: when the app is closed or the screen is off,
 // nothing is logged (the Android app does that later). Positions wait on the phone (queue.js) while there is no signal.
 //
 // Adaptive, like the plan for the Android app:
 //   parked: a position every 5 minutes, or sooner once the truck moved more than 100 m
 //   moving (over ~10 km/h): a position every 60 s, or every 300 m
+//   never two positions within 60 s, on any page
 // Settings are here in one place for now (a company setting can take them over later).
 (function () {
     'use strict';
@@ -15,11 +16,15 @@
     var MOVING_MS = 60 * 1000;        // moving: a position this often
     var MOVING_M = 300;               // moving: or every this many metres
     var MOVING_SPEED = 2.8;           // m/s (~10 km/h): above this the truck counts as moving
-    var MIN_GAP_MS = 20 * 1000;       // never two positions closer than this
+    var MIN_GAP_MS = 60 * 1000;       // never two positions closer than this (gps2a: was 20 s)
     var WORST_ACCURACY = 1000;        // metres: rougher positions are skipped
     var SEND_EVERY_MS = 2 * 60 * 1000;
 
-    var last = null;        // last position saved: { at (ms), lat, lng }
+    // gps2a: the last position saved is kept on the phone (not per page), so moving between home and capture,
+    // or the app coming back to the screen, does not save the same spot again.
+    var LAST_KEY = 'tl.gps.last';
+    function loadLast() { try { return JSON.parse(localStorage.getItem(LAST_KEY)); } catch (e) { return null; } }
+    function saveLast(v) { try { localStorage.setItem(LAST_KEY, JSON.stringify(v)); } catch (e) { } }
     var watchId = null;
 
     function metres(a, b) {
@@ -44,6 +49,9 @@
         var c = p.coords;
         if (c.accuracy != null && c.accuracy > WORST_ACCURACY) return;
         var now = { at: p.timestamp || Date.now(), lat: c.latitude, lng: c.longitude };
+        var last = loadLast();
+        // A last time in the future (phone clock changed) is ignored.
+        if (last && last.at > now.at + 60000) last = null;
         if (last) {
             var gap = now.at - last.at;
             if (gap < MIN_GAP_MS) return;
@@ -54,7 +62,7 @@
                 : gap >= PARKED_MS || moved >= PARKED_M;
             if (!due) return;
         }
-        last = now;
+        saveLast(now);
         TLQ.addFix({
             id: uuid(),
             at: new Date(now.at).toISOString(),
