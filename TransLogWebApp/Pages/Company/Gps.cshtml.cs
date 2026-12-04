@@ -77,11 +77,19 @@ public class GpsModel(AppDbContext db) : PageModel
         if (DriverId is null && VehicleId is null)
         {
             // Nobody picked: who has positions that day.
-            Summary = await day
-                .GroupBy(g => new { g.DriverId, g.Driver!.FullName })
-                .Select(x => new DaySummary(x.Key.DriverId, x.Key.FullName, x.Count(), x.Min(g => g.RecordedAt), x.Max(g => g.RecordedAt)))
-                .OrderBy(x => x.Driver)
+            // Grouped on the fix table alone (EF cannot group across the join to the driver), names added after.
+            var groups = await day
+                .GroupBy(g => g.DriverId)
+                .Select(x => new { DriverId = x.Key, Count = x.Count(), First = x.Min(g => g.RecordedAt), Last = x.Max(g => g.RecordedAt) })
                 .ToListAsync();
+            var ids = groups.Select(x => x.DriverId).ToList();
+            var names = await db.Users.AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.FullName);
+            Summary = groups
+                .Select(x => new DaySummary(x.DriverId, names.GetValueOrDefault(x.DriverId, "Driver " + x.DriverId), x.Count, x.First, x.Last))
+                .OrderBy(x => x.Driver)
+                .ToList();
             return Page();
         }
 
