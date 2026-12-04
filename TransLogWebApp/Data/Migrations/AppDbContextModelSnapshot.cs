@@ -349,6 +349,76 @@ namespace TransLogWebApp.Data.Migrations
                     b.ToTable("DriverVehicleLinks");
                 });
 
+            modelBuilder.Entity("TransLogWebApp.Data.GpsFix", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<double?>("Accuracy")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Altitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("AltitudeAccuracy")
+                        .HasColumnType("float");
+
+                    b.Property<Guid?>("ClientFixId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DriverId")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("Heading")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Lng")
+                        .HasColumnType("float");
+
+                    b.Property<long?>("MediaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("Speed")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("VehicleId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaId");
+
+                    b.HasIndex("CompanyId", "RecordedAt");
+
+                    b.HasIndex("DriverId", "ClientFixId")
+                        .IsUnique()
+                        .HasFilter("[ClientFixId] IS NOT NULL");
+
+                    b.HasIndex("DriverId", "RecordedAt");
+
+                    b.HasIndex("VehicleId", "RecordedAt");
+
+                    b.ToTable("GpsFixes");
+                });
+
             modelBuilder.Entity("TransLogWebApp.Data.LoginLog", b =>
                 {
                     b.Property<long>("Id")
@@ -421,6 +491,9 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<long>("Bytes")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("CaptureGpsFixId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CapturedAt")
                         .HasColumnType("datetime2");
 
@@ -450,6 +523,9 @@ namespace TransLogWebApp.Data.Migrations
 
                     b.Property<double?>("DurationSec")
                         .HasColumnType("float");
+
+                    b.Property<long?>("ExifGpsFixId")
+                        .HasColumnType("bigint");
 
                     b.Property<double?>("ExifLat")
                         .HasColumnType("float");
@@ -518,6 +594,10 @@ namespace TransLogWebApp.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CaptureGpsFixId");
+
+                    b.HasIndex("ExifGpsFixId");
 
                     b.HasIndex("QuickPickId");
 
@@ -767,13 +847,41 @@ namespace TransLogWebApp.Data.Migrations
                     b.Navigation("Vehicle");
                 });
 
-            modelBuilder.Entity("TransLogWebApp.Data.Media", b =>
+            modelBuilder.Entity("TransLogWebApp.Data.GpsFix", b =>
                 {
                     b.HasOne("TransLogWebApp.Data.AppUser", "Driver")
                         .WithMany()
                         .HasForeignKey("DriverId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("TransLogWebApp.Data.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.Media", b =>
+                {
+                    b.HasOne("TransLogWebApp.Data.GpsFix", null)
+                        .WithMany()
+                        .HasForeignKey("CaptureGpsFixId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TransLogWebApp.Data.AppUser", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TransLogWebApp.Data.GpsFix", null)
+                        .WithMany()
+                        .HasForeignKey("ExifGpsFixId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TransLogWebApp.Data.QuickPick", "QuickPick")
                         .WithMany()
