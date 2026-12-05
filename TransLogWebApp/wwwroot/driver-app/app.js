@@ -145,19 +145,7 @@
         }
     });
 
-    // Install button (Chrome on Android).
-    var deferred = null;
-    window.addEventListener('beforeinstallprompt', function (e) {
-        e.preventDefault();
-        deferred = e;
-        $('install').hidden = false;
-    });
-    $('install').addEventListener('click', function () {
-        if (!deferred) return;
-        deferred.prompt();
-        deferred.userChoice.then(function () { deferred = null; $('install').hidden = true; });
-    });
-    window.addEventListener('appinstalled', function () { $('install').hidden = true; });
+    // Install app: popup, menu item and button are handled by install.js.
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {

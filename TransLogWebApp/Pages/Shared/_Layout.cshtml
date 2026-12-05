@@ -46,6 +46,11 @@
 
     <link rel="icon" href="/images/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
+    @if (isDriver)
+    {
+        @* The driver app manifest, so Chrome can offer to install from the driver login page too. *@
+        <link rel="manifest" href="/driver.webmanifest" />
+    }
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="/css/site.css" asp-append-version="true" />
