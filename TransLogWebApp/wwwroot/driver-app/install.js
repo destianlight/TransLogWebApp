@@ -2,7 +2,7 @@
 // Chrome fires beforeinstallprompt only when the app can be installed and is not installed yet,
 // so nothing shows in the installed app or on iPhone.
 // "Not now" waits 3 days before the popup comes up again. Elements with data-tl-install
-// (menu item, button on home) stay available while Chrome allows installing, and open the popup at any time.
+// (menu item, button on home) stay available while Chrome allows installing, and open Chrome's install box straight away.
 (function () {
     var SNOOZE_KEY = 'tl.install.snooze';
     var SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
@@ -68,10 +68,11 @@
         var ev = deferred;
         deferred = null;
         hide();
+        // Chrome allows one prompt per event; the menu item comes back when Chrome offers installing again.
+        triggers(false);
         ev.prompt();
         ev.userChoice.then(function (c) {
-            if (c && c.outcome === 'accepted') triggers(false);
-            else snooze();
+            if (!c || c.outcome !== 'accepted') snooze();
         }).catch(function () { });
     }
 
@@ -93,7 +94,7 @@
         var t = e.target.closest && e.target.closest('[data-tl-install]');
         if (!t) return;
         e.preventDefault();
-        show();
+        install();
     });
 
     // The login page may be the driver's first visit: register the app's service worker here too.
