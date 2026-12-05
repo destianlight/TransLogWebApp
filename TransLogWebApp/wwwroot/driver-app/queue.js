@@ -20,7 +20,7 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = 'gps2';
+    var APP_VERSION = 'gpsq1';
     var CHUNK = 2 * 1024 * 1024;   // part 6f1: a video goes up in pieces of this size
     var GPS_MAX = 5000;     // gps2: most positions kept on the phone while offline (oldest dropped)
     var GPS_BATCH = 200;    // gps2: positions per call
@@ -399,7 +399,12 @@
         for (var i = 0; i < list.length; i++) {
             var r = list[i];
             // Still waiting for its position on the review screen (the page may close: then it goes without).
-            if (r.gpsPending && Date.now() - r.savedAt < GPS_GRACE_MS) { out.left++; continue; }
+            if (r.gpsPending && Date.now() - r.savedAt < GPS_GRACE_MS) {
+                out.left++;
+                var until = r.savedAt + GPS_GRACE_MS;
+                if (!out.heldUntil || until < out.heldUntil) out.heldUntil = until;
+                continue;
+            }
             r = await get(r.clientId);   // fresh copy (the position may have arrived)
             if (!r || r.state !== 'waiting') continue;
             sending = r.clientId;
@@ -449,8 +454,18 @@
         var p = locks ? locks.request('tl-send', { ifAvailable: true }, function (lock) {
             return lock ? run() : { busy: true };
         }) : run();
-        running = Promise.resolve(p).then(function (r) { running = null; return r; }, function (e) { running = null; throw e; });
+        running = Promise.resolve(p).then(function (r) { running = null; retryHeld(r); return r; }, function (e) { running = null; throw e; });
         return running;
+    }
+
+    // gpsq1: an item held back while its page waited for a position must still go when that wait is over,
+    // whatever page is open (the page that waited may be gone). One timer, at the end of the wait.
+    var heldTimer = null;
+    function retryHeld(r) {
+        if (!r || !r.heldUntil || r.offline || r.needLogin) return;
+        if (heldTimer) clearTimeout(heldTimer);
+        heldTimer = setTimeout(function () { heldTimer = null; sendAll().catch(function () { }); },
+            Math.max(500, r.heldUntil - Date.now() + 300));
     }
 
     // Asks the service worker to send when the phone has signal again, also after the app is closed (Android Chrome).

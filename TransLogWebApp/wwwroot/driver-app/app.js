@@ -134,6 +134,9 @@
     refresh();
     sendWaiting();
     window.addEventListener('online', function () { refresh(); sendWaiting(); });
+    // gpsq1: keep sending from the home page too (as the camera page does), and when the app comes back to the front.
+    setInterval(function () { if (!document.hidden) sendWaiting(); }, 30000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) sendWaiting(); });
     window.addEventListener('offline', function () { setOffline(true, !!load()); });
 
     // Pages that need the server say so instead of showing a browser error.
