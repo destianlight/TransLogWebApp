@@ -14,6 +14,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<DriverVehicleLink> DriverVehicleLinks => Set<DriverVehicleLink>();
 
+    public DbSet<VehicleType> VehicleTypes => Set<VehicleType>();
+
+    public DbSet<TrailerType> TrailerTypes => Set<TrailerType>();
+
+    public DbSet<Trailer> Trailers => Set<Trailer>();
+
+    public DbSet<VehicleTrailerLink> VehicleTrailerLinks => Set<VehicleTrailerLink>();
+
     public DbSet<Media> Media => Set<Media>();
 
     public DbSet<UploadKey> UploadKeys => Set<UploadKey>();
@@ -37,13 +45,43 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             u.HasIndex(x => x.PhoneNumber).IsUnique().HasFilter("[PhoneNumber] IS NOT NULL");
         });
 
+        // Types are kept by TransLog (system admin) and never deleted, only switched off.
+        b.Entity<VehicleType>(t =>
+        {
+            t.HasIndex(x => x.Name).IsUnique();
+        });
+
+        b.Entity<TrailerType>(t =>
+        {
+            t.HasIndex(x => x.Name).IsUnique();
+        });
+
         b.Entity<Vehicle>(v =>
         {
             v.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
             // Deleting a user (only possible if he never logged in) leaves his trucks without a manager.
             v.HasOne(x => x.Manager).WithMany().HasForeignKey(x => x.ManagerId).OnDelete(DeleteBehavior.SetNull);
+            v.HasOne(x => x.VehicleType).WithMany().HasForeignKey(x => x.VehicleTypeId).OnDelete(DeleteBehavior.Restrict);
             // The same registration cannot be used twice in one company.
             v.HasIndex(x => new { x.CompanyId, x.RegistrationNo }).IsUnique();
+        });
+
+        b.Entity<Trailer>(t =>
+        {
+            t.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            t.HasOne(x => x.TrailerType).WithMany().HasForeignKey(x => x.TrailerTypeId).OnDelete(DeleteBehavior.Restrict);
+            // The same registration cannot be used twice in one company.
+            t.HasIndex(x => new { x.CompanyId, x.RegistrationNo }).IsUnique();
+        });
+
+        b.Entity<VehicleTrailerLink>(l =>
+        {
+            l.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            l.HasOne(x => x.Trailer).WithMany().HasForeignKey(x => x.TrailerId).OnDelete(DeleteBehavior.Restrict);
+            l.HasIndex(x => x.CompanyId);
+            // One trailer at a time per vehicle, and one vehicle at a time per trailer (a link is open while UnlinkedAt is empty).
+            l.HasIndex(x => x.VehicleId).IsUnique().HasFilter("[UnlinkedAt] IS NULL").HasDatabaseName("IX_VehicleTrailerLinks_OpenVehicle");
+            l.HasIndex(x => x.TrailerId).IsUnique().HasFilter("[UnlinkedAt] IS NULL").HasDatabaseName("IX_VehicleTrailerLinks_OpenTrailer");
         });
 
         b.Entity<DriverVehicleLink>(l =>

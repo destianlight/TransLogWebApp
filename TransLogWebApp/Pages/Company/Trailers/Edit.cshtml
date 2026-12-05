@@ -1,0 +1,62 @@
+@page "/company/trailers/{trailerId:int}"
+@model TransLogWebApp.Pages.Company.Trailers.EditModel
+@{
+    ViewData["Title"] = Model.Plate;
+    ViewData["Area"] = "company";
+    ViewData["TrailerTypes"] = Model.TrailerTypes;   // read by _TrailerFields
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <p class="mb-2"><a href="/company/trailers">&larr; Trailers</a></p>
+        <h1 class="tl-h2 mb-4">@Model.Plate</h1>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-3">Vehicle</h2>
+
+            @if (Model.Holder is { } h)
+            {
+                <p>
+                    Behind <strong>@h.Vehicle</strong> since @h.Since.AddHours(2).ToString("yyyy-MM-dd HH:mm").
+                </p>
+                <form method="post" asp-page-handler="Unhitch" class="mb-3">
+                    <button type="submit" class="btn btn-outline-secondary px-4">Unhitch</button>
+                </form>
+            }
+            else
+            {
+                <p class="text-body-secondary">Not behind any vehicle.</p>
+            }
+
+            <form method="post" asp-page-handler="Hitch" class="d-flex flex-wrap gap-3">
+                <select name="vehicleId" asp-items="Model.VehicleChoices" class="form-select w-auto flex-grow-1" aria-label="Vehicle">
+                    <option value="">Choose a vehicle</option>
+                </select>
+                <button type="submit" class="btn btn-tl px-4">Hitch to vehicle</button>
+            </form>
+            <p class="small text-body-secondary mt-3 mb-0">A vehicle pulls one trailer at a time. If the vehicle already has a trailer, it is unhitched.</p>
+        </div>
+
+        <form method="post" class="tl-card">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+            <partial name="_TrailerFields" for="Form" />
+            <div class="form-check form-switch mt-4">
+                <input asp-for="IsActive" class="form-check-input" role="switch" />
+                <label asp-for="IsActive" class="form-check-label">Active (switch off for a trailer you no longer use; it stays in the list, its history is kept and it is unhitched)</label>
+            </div>
+            <div class="d-flex gap-3 mt-4">
+                <button type="submit" class="btn btn-tl px-4">Save</button>
+                <a class="btn btn-outline-secondary px-4" href="/company/trailers">Cancel</a>
+            </div>
+        </form>
+    </div>
+</section>

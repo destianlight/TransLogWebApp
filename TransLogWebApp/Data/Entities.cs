@@ -135,6 +135,11 @@ public class Vehicle
     [MaxLength(30)]
     public string? FleetNo { get; set; }
 
+    /// <summary>The kind of vehicle, chosen from the list TransLog keeps. Empty = not chosen yet.</summary>
+    public int? VehicleTypeId { get; set; }
+
+    public VehicleType? VehicleType { get; set; }
+
     [MaxLength(50)]
     public string? Make { get; set; }
 

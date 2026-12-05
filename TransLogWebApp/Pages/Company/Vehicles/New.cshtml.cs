@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using TransLogWebApp.Data;
+using TransLogWebApp.Fleet;
 using TransLogWebApp.Security;
 
 namespace TransLogWebApp.Pages.Company.Vehicles;
@@ -13,11 +14,14 @@ public class NewModel(AppDbContext db) : PageModel
 
     public List<ManagerOption> Managers { get; private set; } = [];
 
+    public List<TypeOption> VehicleTypes { get; private set; } = [];
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (User.GetCompanyId() is not int companyId)
             return NotFound();
         Managers = await VehicleChecks.ManagersAsync(db, companyId, null);
+        VehicleTypes = await TypeChoices.VehicleTypesAsync(db, null);
         return Page();
     }
 
@@ -27,7 +31,8 @@ public class NewModel(AppDbContext db) : PageModel
             return NotFound();
 
         Managers = await VehicleChecks.ManagersAsync(db, companyId, null);
-        var plate = await VehicleChecks.CheckAsync(ModelState, db, companyId, Form, Managers, exceptVehicleId: 0) ?? "";
+        VehicleTypes = await TypeChoices.VehicleTypesAsync(db, null);
+        var plate = await VehicleChecks.CheckAsync(ModelState, db, companyId, Form, Managers, VehicleTypes, exceptVehicleId: 0) ?? "";
         if (!ModelState.IsValid)
             return Page();
 

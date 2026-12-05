@@ -1,7 +1,10 @@
+@using TransLogWebApp.Fleet
 @model VehicleForm
 @{
     var managers = ViewData["Managers"] as List<ManagerOption> ?? [];
     var managerItems = managers.Select(m => new SelectListItem(m.Name, m.Id.ToString())).ToList();
+    var types = ViewData["VehicleTypes"] as List<TypeOption> ?? [];
+    var typeItems = types.Select(t => new SelectListItem(t.Name, t.Id.ToString())).ToList();
 }
 <div class="row g-3">
     <div class="col-sm-6">
@@ -14,6 +17,14 @@
         <label asp-for="FleetNo" class="form-label">Fleet number (optional)</label>
         <input asp-for="FleetNo" class="form-control" autocomplete="off" />
         <span asp-validation-for="FleetNo" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+        <label asp-for="VehicleTypeId" class="form-label">Vehicle type</label>
+        <select asp-for="VehicleTypeId" asp-items="typeItems" class="form-select">
+            <option value="">No type chosen</option>
+        </select>
+        <div class="form-text">The list is kept by TransLog. Ask us if your kind of vehicle is missing.</div>
+        <span asp-validation-for="VehicleTypeId" class="text-danger small"></span>
     </div>
     <div class="col-sm-4">
         <label asp-for="Make" class="form-label">Make</label>
