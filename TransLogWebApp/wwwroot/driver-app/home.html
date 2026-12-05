@@ -9,12 +9,17 @@
     <link rel="manifest" href="/driver.webmanifest" />
     <link rel="icon" href="/images/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" href="/images/driver/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="/css/site.css?v=6f1a" />
+    <link rel="stylesheet" href="/css/site.css?v=pwa1" />
     <link rel="stylesheet" href="/driver-app/home.css?v=6f1a" />
 </head>
 <body>
+    <div id="tlSplash" class="tl-splash" hidden aria-hidden="true">
+        <img src="/images/driver/splash.webp" alt="" width="768" height="768" />
+        <div class="tl-splash-name">Trans<span>Log</span></div>
+    </div>
+    <script src="/driver-app/splash.js?v=pwa1"></script>
     <header class="tl-header">
         <nav class="navbar navbar-expand" aria-label="Main">
             <div class="container">

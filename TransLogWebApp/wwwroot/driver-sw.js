@@ -1,7 +1,7 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v12'; // gps2a: new name so phones pick up the new gps.js (no repeat positions)
+var SHELL = 'tl-shell-v13'; // pwa1: lion icons + opening picture
 var PHOTOS = 'tl-photos';
 
 // Part 6b2: the media queue (IndexedDB) and its sender, shared with the pages.
@@ -31,7 +31,9 @@ var PRECACHE = [
     '/lib/bootstrap/dist/js/bootstrap.bundle.min.js',
     '/images/icons.svg',
     '/images/favicon.svg',
-    '/images/icon-192.png'
+    '/images/driver/icon-192.png',
+    '/images/driver/splash.webp',
+    '/driver-app/splash.js'
 ];
 
 self.addEventListener('install', function (event) {
