@@ -15,6 +15,9 @@ public class VehicleForm
     [StringLength(30)]
     public string? FleetNo { get; set; }
 
+    /// <summary>Null = no type chosen.</summary>
+    public int? VehicleTypeId { get; set; }
+
     [StringLength(50)]
     public string? Make { get; set; }
 
@@ -35,6 +38,7 @@ public class VehicleForm
     {
         RegistrationNo = v.RegistrationNo,
         FleetNo = v.FleetNo,
+        VehicleTypeId = v.VehicleTypeId,
         Make = v.Make,
         Model = v.Model,
         Variant = v.Variant,
@@ -48,6 +52,7 @@ public class VehicleForm
     {
         v.RegistrationNo = plate;
         v.FleetNo = Clean(FleetNo);
+        v.VehicleTypeId = VehicleTypeId;
         v.Make = Clean(Make);
         v.Model = Clean(Model);
         v.Variant = Clean(Variant);
@@ -80,10 +85,10 @@ internal static class VehicleChecks
         return rows;
     }
 
-    /// <summary>Checks the registration and the manager. Returns false (and adds errors) when something is wrong.</summary>
+    /// <summary>Checks the registration, the type and the manager. Returns the normalised plate; errors go to the model state.</summary>
     public static async Task<string?> CheckAsync(
         Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary state,
-        AppDbContext db, int companyId, VehicleForm form, List<ManagerOption> managers, int exceptVehicleId)
+        AppDbContext db, int companyId, VehicleForm form, List<ManagerOption> managers, List<TypeOption> types, int exceptVehicleId)
     {
         var plate = Plates.Normalize(form.RegistrationNo);
         if (!string.IsNullOrWhiteSpace(form.RegistrationNo))
@@ -93,6 +98,9 @@ internal static class VehicleChecks
             else if (await db.Vehicles.AnyAsync(v => v.CompanyId == companyId && v.RegistrationNo == plate && v.Id != exceptVehicleId))
                 state.AddModelError("Form.RegistrationNo", $"{plate} is already one of your vehicles.");
         }
+
+        if (form.VehicleTypeId is int typeId && !types.Any(t => t.Id == typeId))
+            state.AddModelError("Form.VehicleTypeId", "Choose a type from the list.");
 
         if (form.ManagerId is int managerId && !managers.Any(m => m.Id == managerId))
             state.AddModelError("Form.ManagerId", "Choose a manager from the list.");

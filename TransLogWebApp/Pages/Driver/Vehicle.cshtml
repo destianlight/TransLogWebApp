@@ -18,7 +18,7 @@
         <div class="alert alert-danger">@error</div>
     }
 
-    <div class="tl-card">
+    <div class="tl-card mb-4">
         @if (Model.TakeOver is { } t)
         {
             <div class="alert alert-warning">
@@ -66,4 +66,58 @@
             <p class="small text-body-secondary mb-0">Your company links drivers to vehicles. If this is wrong, ask them to change it.</p>
         }
     </div>
+
+    @if (Model.Current is not null)
+    {
+        <div class="tl-card">
+            <h2 class="h4 mb-3">My trailer</h2>
+
+            @if (Model.TrailerMove is { } m)
+            {
+                <div class="alert alert-warning">
+                    <p class="mb-2">
+                        <strong>@m.Trailer</strong> is behind <strong>@m.OtherVehicle</strong>
+                        since @m.Since.AddHours(2).ToString("yyyy-MM-dd HH:mm"). Hitch it to your vehicle instead?
+                    </p>
+                    <form method="post" asp-page-handler="Hitch" class="d-flex flex-wrap gap-3">
+                        <input type="hidden" name="trailerId" value="@m.TrailerId" />
+                        <input type="hidden" name="confirm" value="true" />
+                        <button type="submit" class="btn btn-tl px-4 py-2">Move it to my vehicle</button>
+                        <a class="btn btn-outline-secondary px-4 py-2" href="/driver/vehicle">Cancel</a>
+                    </form>
+                </div>
+            }
+
+            @if (Model.CurrentTrailer is { } trailer)
+            {
+                <p class="mb-1">Behind your vehicle</p>
+                <p class="h3">@trailer.Trailer</p>
+                <p class="small text-body-secondary">Since @trailer.Since.AddHours(2).ToString("yyyy-MM-dd HH:mm")</p>
+            }
+            else
+            {
+                <p>No trailer behind your vehicle.</p>
+            }
+
+            @if (Model.CanChoose)
+            {
+                <form method="post" asp-page-handler="Hitch" class="d-flex flex-wrap gap-3 mb-3">
+                    <select name="trailerId" asp-items="Model.TrailerChoices" class="form-select w-auto flex-grow-1" aria-label="Trailer">
+                        <option value="">Choose a trailer</option>
+                    </select>
+                    <button type="submit" class="btn btn-tl px-4 py-2">Use this trailer</button>
+                </form>
+                @if (Model.CurrentTrailer is not null)
+                {
+                    <form method="post" asp-page-handler="Unhitch">
+                        <button type="submit" class="btn btn-outline-secondary px-4 py-2">I have no trailer now</button>
+                    </form>
+                }
+            }
+            else
+            {
+                <p class="small text-body-secondary mb-0">Your company links trailers to vehicles. If this is wrong, ask them to change it.</p>
+            }
+        </div>
+    }
 </div>

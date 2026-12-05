@@ -10,7 +10,7 @@ namespace TransLogWebApp.Pages.Company.Vehicles;
 /// <summary>The vehicles of the signed-in user's own company. Every office role can look; Owner, Admin and Manager can change.</summary>
 public class IndexModel(AppDbContext db) : PageModel
 {
-    public record VehicleRow(int Id, string RegistrationNo, string? FleetNo, string Details, DateOnly? LicenceDiscExpiry, DateOnly? RoadworthyExpiry, string? ManagerName, string? DriverName, bool IsActive);
+    public record VehicleRow(int Id, string RegistrationNo, string? FleetNo, string? TypeName, string Details, DateOnly? LicenceDiscExpiry, DateOnly? RoadworthyExpiry, string? ManagerName, string? DriverName, string? TrailerName, bool IsActive);
 
     public List<VehicleRow> Rows { get; private set; } = [];
 
@@ -34,6 +34,7 @@ public class IndexModel(AppDbContext db) : PageModel
                 v.Id,
                 v.RegistrationNo,
                 v.FleetNo,
+                TypeName = v.VehicleType != null ? v.VehicleType.Name : null,
                 v.Make,
                 v.Model,
                 v.Variant,
@@ -48,15 +49,22 @@ public class IndexModel(AppDbContext db) : PageModel
             .Select(l => new { l.VehicleId, l.Driver!.FullName })
             .ToDictionaryAsync(l => l.VehicleId, l => l.FullName);
 
+        var trailers = await db.VehicleTrailerLinks.AsNoTracking()
+            .Where(l => l.CompanyId == companyId && l.UnlinkedAt == null)
+            .Select(l => new { l.VehicleId, l.Trailer!.RegistrationNo })
+            .ToDictionaryAsync(l => l.VehicleId, l => l.RegistrationNo);
+
         Rows = vehicles.Select(v => new VehicleRow(
             v.Id,
             v.RegistrationNo,
             v.FleetNo,
+            v.TypeName,
             string.Join(" ", new[] { v.Make, v.Model, v.Variant }.Where(x => !string.IsNullOrWhiteSpace(x))),
             v.LicenceDiscExpiry,
             v.RoadworthyExpiry,
             v.ManagerName,
             drivers.GetValueOrDefault(v.Id),
+            trailers.GetValueOrDefault(v.Id),
             v.IsActive)).ToList();
         return Page();
     }

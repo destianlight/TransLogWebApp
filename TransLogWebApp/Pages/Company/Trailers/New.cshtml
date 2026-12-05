@@ -1,0 +1,23 @@
+@page "/company/trailers/new"
+@model TransLogWebApp.Pages.Company.Trailers.NewModel
+@{
+    ViewData["Title"] = "Add trailer";
+    ViewData["Area"] = "company";
+    ViewData["TrailerTypes"] = Model.TrailerTypes;   // read by _TrailerFields
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 720px">
+        <p class="mb-2"><a href="/company/trailers">&larr; Trailers</a></p>
+        <h1 class="tl-h2 mb-4">Add trailer</h1>
+
+        <form method="post" class="tl-card">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+            <partial name="_TrailerFields" for="Form" />
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-tl">Add trailer</button>
+                <a class="btn btn-outline-secondary" href="/company/trailers">Cancel</a>
+            </div>
+        </form>
+    </div>
+</section>

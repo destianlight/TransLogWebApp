@@ -11,11 +11,14 @@ namespace TransLogWebApp.Pages.Company.Vehicles;
 /// <summary>What the "take it over?" question shows on the vehicle page.</summary>
 public record DriverTakeOver(int DriverId, string Driver, string OtherDriver, DateTime Since);
 
+/// <summary>What the "move it?" question shows on the vehicle page when the trailer is behind another vehicle.</summary>
+public record TrailerTakeOver(int TrailerId, string Trailer, string OtherVehicle, DateTime Since);
+
 /// <summary>
-/// An Owner, Admin or Manager changes a vehicle of his own company, switches it off, or links a driver to it.
+/// An Owner, Admin or Manager changes a vehicle of his own company, switches it off, links a driver to it, or hitches a trailer.
 /// Vehicles are never deleted. A vehicle of another company answers "not found", even when the id is typed into the address.
 /// </summary>
-public class EditModel(AppDbContext db, LinkService links) : PageModel
+public class EditModel(AppDbContext db, LinkService links, TrailerLinkService trailerLinks) : PageModel
 {
     [BindProperty]
     public VehicleForm Form { get; set; } = new();
@@ -29,12 +32,21 @@ public class EditModel(AppDbContext db, LinkService links) : PageModel
 
     public List<ManagerOption> Managers { get; private set; } = [];
 
+    public List<TypeOption> VehicleTypes { get; private set; } = [];
+
     /// <summary>The driver who has this vehicle now.</summary>
     public HolderInfo? Holder { get; private set; }
 
     public List<SelectListItem> DriverChoices { get; private set; } = [];
 
     public DriverTakeOver? TakeOver { get; private set; }
+
+    /// <summary>The trailer behind this vehicle now.</summary>
+    public TrailerOnVehicle? CurrentTrailer { get; private set; }
+
+    public List<SelectListItem> TrailerChoices { get; private set; } = [];
+
+    public TrailerTakeOver? TrailerMove { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(int vehicleId)
     {
@@ -59,7 +71,7 @@ public class EditModel(AppDbContext db, LinkService links) : PageModel
             return NotFound();
 
         await LoadAsync(companyId, vehicle);
-        var plate = await VehicleChecks.CheckAsync(ModelState, db, companyId, Form, Managers, exceptVehicleId: vehicle.Id) ?? "";
+        var plate = await VehicleChecks.CheckAsync(ModelState, db, companyId, Form, Managers, VehicleTypes, exceptVehicleId: vehicle.Id) ?? "";
         if (!ModelState.IsValid)
             return Page();
 
@@ -68,9 +80,12 @@ public class EditModel(AppDbContext db, LinkService links) : PageModel
         vehicle.IsActive = IsActive;
         await db.SaveChangesAsync();
 
-        // A vehicle that is switched off has no driver any more.
+        // A vehicle that is switched off has no driver and no trailer any more.
         if (wasActive && !IsActive)
+        {
             await links.UnlinkVehicleAsync(companyId, vehicle.Id, User.GetUserId());
+            await trailerLinks.UnlinkVehicleAsync(companyId, vehicle.Id, User.GetUserId());
+        }
 
         TempData["Message"] = $"{plate} saved.";
         return LocalRedirect("/company/vehicles");
@@ -130,6 +145,63 @@ public class EditModel(AppDbContext db, LinkService links) : PageModel
         return LocalRedirect(PathOf(vehicleId));
     }
 
+    /// <summary>
+    /// The office hitches a trailer to this vehicle. The vehicle's old trailer is unhitched.
+    /// A trailer that is behind another vehicle asks first.
+    /// </summary>
+    public async Task<IActionResult> OnPostHitchAsync(int vehicleId, int trailerId, bool confirm)
+    {
+        if (User.GetCompanyId() is not int companyId)
+            return NotFound();
+        var vehicle = await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vehicleId && v.CompanyId == companyId);
+        if (vehicle is null)
+            return NotFound();
+
+        if (trailerId == 0)
+        {
+            TempData["Error"] = "Choose a trailer.";
+            return LocalRedirect(PathOf(vehicleId));
+        }
+
+        var outcome = await trailerLinks.LinkAsync(companyId, vehicleId, trailerId, LinkSource.Company, User.GetUserId(), confirm);
+        switch (outcome.Result)
+        {
+            case TrailerLinkResult.TakenByOther:
+                Form = VehicleForm.From(vehicle);
+                IsActive = vehicle.IsActive;
+                await LoadAsync(companyId, vehicle);
+                var reg = await db.Trailers.Where(t => t.Id == trailerId && t.CompanyId == companyId).Select(t => t.RegistrationNo).FirstOrDefaultAsync() ?? "This trailer";
+                TrailerMove = new TrailerTakeOver(trailerId, reg, outcome.OtherVehicle ?? "another vehicle", outcome.Since ?? DateTime.UtcNow);
+                return Page();
+            case TrailerLinkResult.NotFound:
+                TempData["Error"] = "That trailer was not found.";
+                break;
+            case TrailerLinkResult.Inactive:
+                TempData["Error"] = "The trailer or the vehicle is switched off.";
+                break;
+            case TrailerLinkResult.AlreadyLinked:
+                TempData["Message"] = "That trailer is already hitched to this vehicle.";
+                break;
+            default:
+                TempData["Message"] = "Trailer hitched.";
+                break;
+        }
+        return LocalRedirect(PathOf(vehicleId));
+    }
+
+    public async Task<IActionResult> OnPostUnhitchAsync(int vehicleId)
+    {
+        if (User.GetCompanyId() is not int companyId)
+            return NotFound();
+        if (!await db.Vehicles.AnyAsync(v => v.Id == vehicleId && v.CompanyId == companyId))
+            return NotFound();
+
+        TempData["Message"] = await trailerLinks.UnlinkVehicleAsync(companyId, vehicleId, User.GetUserId())
+            ? "The trailer was unhitched."
+            : "This vehicle had no trailer.";
+        return LocalRedirect(PathOf(vehicleId));
+    }
+
     private static string PathOf(int vehicleId) => $"/company/vehicles/{vehicleId}";
 
     private async Task LoadAsync(int companyId, Vehicle vehicle)
@@ -137,7 +209,10 @@ public class EditModel(AppDbContext db, LinkService links) : PageModel
         VehicleId = vehicle.Id;
         Plate = vehicle.RegistrationNo;
         Managers = await VehicleChecks.ManagersAsync(db, companyId, vehicle.ManagerId);
+        VehicleTypes = await TypeChoices.VehicleTypesAsync(db, vehicle.VehicleTypeId);
         Holder = await links.HolderAsync(vehicle.Id);
         DriverChoices = await links.DriverChoicesAsync(companyId);
+        CurrentTrailer = await trailerLinks.CurrentForVehicleAsync(vehicle.Id);
+        TrailerChoices = await trailerLinks.TrailerChoicesAsync(companyId);
     }
 }

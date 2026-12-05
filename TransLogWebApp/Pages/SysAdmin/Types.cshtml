@@ -1,0 +1,62 @@
+@page "/sysadmin/types"
+@model TransLogWebApp.Pages.SysAdmin.TypesModel
+@{
+    ViewData["Title"] = "Types";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 760px">
+        <h1 class="tl-h2 mb-2">Vehicle and trailer types</h1>
+        <p class="text-body-secondary mb-4">
+            Only TransLog keeps these lists. A company picks a type for each of its vehicles and trailers.
+            A type is never deleted: switch it off and it is no longer offered, but it stays on what already has it.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        @foreach (var group in Model.Groups)
+        {
+            <div class="tl-card mb-4">
+                <h2 class="h5 mb-1">@group.Title</h2>
+                <p class="small text-body-secondary mb-3">@group.Hint</p>
+
+                @if (group.Rows.Count == 0)
+                {
+                    <p class="text-body-secondary">None yet. Add the first one below.</p>
+                }
+                else
+                {
+                    @foreach (var row in group.Rows)
+                    {
+                        <form method="post" asp-page-handler="Save" class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                            <input type="hidden" name="kind" value="@group.Kind" />
+                            <input type="hidden" name="id" value="@row.Id" />
+                            <input type="text" name="name" value="@row.Name" maxlength="60" class="form-control w-auto flex-grow-1" aria-label="Name" autocomplete="off" />
+                            <div class="form-check mb-0">
+                                <input type="checkbox" class="form-check-input" name="active" value="true" id="@(group.Kind)-active-@row.Id" checked="@row.IsActive" />
+                                <label class="form-check-label" for="@(group.Kind)-active-@row.Id">Active</label>
+                            </div>
+                            <span class="small text-body-secondary">@row.InUse in use</span>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Save</button>
+                        </form>
+                    }
+                }
+
+                <hr />
+                <form method="post" asp-page-handler="Add" class="d-flex flex-wrap gap-2">
+                    <input type="hidden" name="kind" value="@group.Kind" />
+                    <input type="text" name="name" maxlength="60" class="form-control w-auto flex-grow-1" placeholder="New @group.Noun" aria-label="New @group.Noun" autocomplete="off" />
+                    <button type="submit" class="btn btn-tl px-4">Add</button>
+                </form>
+            </div>
+        }
+    </div>
+</section>
