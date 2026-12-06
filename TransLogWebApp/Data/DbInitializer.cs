@@ -5,8 +5,9 @@ using TransLogWebApp.Security;
 namespace TransLogWebApp.Data;
 
 /// <summary>
-/// Runs at startup: applies database migrations, makes sure the roles exist, and creates the first system admin from the
-/// server settings SysAdmin:Email and SysAdmin:Password when there is none yet. After that the settings are ignored.
+/// Runs at startup: applies database migrations, makes sure the roles exist, adds the starting settings, event groups and
+/// event types where they are missing, and creates the first system admin from the server settings SysAdmin:Email and
+/// SysAdmin:Password when there is none yet. After that the settings are ignored.
 /// </summary>
 public static class DbInitializer
 {
@@ -31,6 +32,9 @@ public static class DbInitializer
             if (!await roles.RoleExistsAsync(name))
                 await roles.CreateAsync(new AppRole(name));
         }
+
+        // Starting settings, event groups and event types. This must run before the system admin check below, which returns early.
+        await SystemSeed.RunAsync(db);
 
         var users = sp.GetRequiredService<UserManager<AppUser>>();
         if ((await users.GetUsersInRoleAsync(Roles.SysAdmin)).Count > 0)
