@@ -1,0 +1,70 @@
+@page "/sysadmin/settings"
+@model TransLogWebApp.Pages.SysAdmin.SettingsModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Settings";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 760px">
+        <h1 class="tl-h2 mb-2">Settings</h1>
+        <p class="text-body-secondary mb-4">
+            Settings that apply to all of TransLog. Only TransLog staff can see and change them.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-1">Detection</h2>
+            <p class="small text-body-secondary mb-3">
+                How close, in metres, GPS points must be to count as the same place. An event type can use a wider distance
+                of its own (set on the <a href="/sysadmin/event-types">Event types</a> page); where it has none, this one is used.
+            </p>
+            <form method="post" asp-page-handler="SaveCutoff" class="d-flex flex-wrap gap-2 align-items-center">
+                <label class="d-flex align-items-center gap-2 mb-0">
+                    <span>Distance cut-off</span>
+                    <input type="number" name="metres" value="@Model.Cutoff" min="@SettingKeys.MinDistanceMetres" max="@SettingKeys.MaxDistanceMetres" step="1"
+                           class="form-control" style="width: 9rem" required />
+                    <span class="text-body-secondary">m</span>
+                </label>
+                <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Save</button>
+            </form>
+            @if (Model.CutoffChangedAt is DateTime changed)
+            {
+                @* South Africa has no daylight saving: always UTC+2. *@
+                <div class="form-text">Last changed @changed.AddHours(2).ToString("yyyy-MM-dd HH:mm")</div>
+            }
+        </div>
+
+        @if (Model.Generic.Count > 0)
+        {
+            <div class="tl-card mb-4">
+                <h2 class="h5 mb-1">Other settings</h2>
+                <p class="small text-body-secondary mb-3">Plain settings without a screen of their own.</p>
+                @foreach (var s in Model.Generic)
+                {
+                    <form method="post" asp-page-handler="SaveGeneric" class="mb-3">
+                        <input type="hidden" name="key" value="@s.Key" />
+                        <label class="form-label fw-semibold mb-1" for="setting-@s.Key">@s.Key</label>
+                        @if (!string.IsNullOrWhiteSpace(s.Description))
+                        {
+                            <div class="small text-body-secondary mb-1">@s.Description</div>
+                        }
+                        <div class="d-flex flex-wrap gap-2">
+                            <input type="text" name="value" value="@s.Value" maxlength="1000" id="setting-@s.Key" class="form-control w-auto flex-grow-1" autocomplete="off" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Save</button>
+                        </div>
+                    </form>
+                }
+            </div>
+        }
+    </div>
+</section>

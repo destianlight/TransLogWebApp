@@ -1,0 +1,150 @@
+@page "/sysadmin/event-types"
+@model TransLogWebApp.Pages.SysAdmin.EventTypesModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Event types";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 860px">
+        <h1 class="tl-h2 mb-2">Event types</h1>
+        <p class="text-body-secondary mb-4">
+            One list for all companies; only TransLog changes it. Each type belongs to one group.
+            A <strong>Span</strong> has a start and an end; a <strong>Moment</strong> is one point in time.
+            Nothing is deleted: switch a type off and it is no longer offered, but it stays on what already has it.
+            A type with no companies ticked is for every company.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        @foreach (var g in Model.Groups)
+        {
+            var group = g.Group;
+            <div class="tl-card mb-4">
+                <form method="post" asp-page-handler="SaveGroup" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                    <input type="hidden" name="id" value="@group.Id" />
+                    <input type="text" name="name" value="@group.Name" maxlength="60" class="form-control w-auto flex-grow-1 fw-semibold" aria-label="Group name" autocomplete="off" />
+                    <div class="form-check mb-0">
+                        <input type="checkbox" class="form-check-input" name="active" value="true" id="group-active-@group.Id" checked="@group.IsActive" />
+                        <label class="form-check-label" for="group-active-@group.Id">Active</label>
+                    </div>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Save group</button>
+                </form>
+
+                @if (g.Types.Count == 0)
+                {
+                    <p class="text-body-secondary">No event types in this group yet.</p>
+                }
+
+                @foreach (var row in g.Types)
+                {
+                    var t = row.Type;
+                    <form method="post" asp-page-handler="SaveType" class="border-top pt-3 mt-3">
+                        <input type="hidden" name="id" value="@t.Id" />
+                        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                            <input type="text" name="name" value="@t.Name" maxlength="60" class="form-control w-auto flex-grow-1" aria-label="Name" autocomplete="off" />
+                            <span class="badge @(t.IsMoment ? "text-bg-info" : "text-bg-light border")">@(t.IsMoment ? "Moment" : "Span")</span>
+                            <code class="small">@t.Code</code>
+                            @if (t.IsLocked)
+                            {
+                                <input type="hidden" name="active" value="true" />
+                                <span class="badge text-bg-secondary">Always on</span>
+                            }
+                            else
+                            {
+                                <div class="form-check mb-0">
+                                    <input type="checkbox" class="form-check-input" name="active" value="true" id="type-active-@t.Id" checked="@t.IsActive" />
+                                    <label class="form-check-label" for="type-active-@t.Id">Active</label>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                            <input type="text" name="description" value="@t.Description" maxlength="200" class="form-control w-auto flex-grow-1" placeholder="Description (optional)" aria-label="Description" autocomplete="off" />
+                            <select name="groupId" class="form-select w-auto" aria-label="Group">
+                                @foreach (var option in Model.Groups)
+                                {
+                                    <option value="@option.Group.Id" selected="@(option.Group.Id == t.GroupId)">@option.Group.Name</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-3 align-items-center">
+                            @if (!t.IsMoment)
+                            {
+                                <label class="d-flex align-items-center gap-2 small mb-0">
+                                    <span>Own distance</span>
+                                    <input type="number" name="distanceMetres" value="@t.DistanceMetres" min="@SettingKeys.MinDistanceMetres" max="@SettingKeys.MaxDistanceMetres" step="1"
+                                           class="form-control form-control-sm" style="width: 9rem" placeholder="Global (@Model.GlobalCutoff)" />
+                                    <span class="text-body-secondary">m</span>
+                                </label>
+                            }
+
+                            @if (t.IsLocked)
+                            {
+                                <span class="small text-body-secondary">Always for every company.</span>
+                            }
+                            else if (Model.Companies.Count > 0)
+                            {
+                                <details>
+                                    <summary class="small">
+                                        @if (row.CompanyIds.Count == 0)
+                                        {
+                                            <text>For every company</text>
+                                        }
+                                        else
+                                        {
+                                            <text>Only for @row.CompanyIds.Count @(row.CompanyIds.Count == 1 ? "company" : "companies")</text>
+                                        }
+                                    </summary>
+                                    <div class="mt-2">
+                                        @foreach (var company in Model.Companies)
+                                        {
+                                            <div class="form-check">
+                                                <input type="checkbox" class="form-check-input" name="companyIds" value="@company.Id" id="type-@t.Id-company-@company.Id" checked="@row.CompanyIds.Contains(company.Id)" />
+                                                <label class="form-check-label" for="type-@t.Id-company-@company.Id">@company.Name</label>
+                                            </div>
+                                        }
+                                        <div class="form-text">Tick none for every company.</div>
+                                    </div>
+                                </details>
+                            }
+
+                            <button type="submit" class="btn btn-outline-secondary btn-sm px-3 ms-auto">Save</button>
+                        </div>
+                    </form>
+                }
+
+                <hr />
+                <form method="post" asp-page-handler="AddType" class="d-flex flex-wrap gap-2 align-items-center">
+                    <input type="hidden" name="groupId" value="@group.Id" />
+                    <input type="text" name="name" maxlength="60" class="form-control w-auto flex-grow-1" placeholder="New event type name" aria-label="New event type name" autocomplete="off" />
+                    <input type="text" name="code" maxlength="30" class="form-control w-auto" placeholder="Code, e.g. TollGate" aria-label="Code" autocomplete="off" />
+                    <input type="text" name="description" maxlength="200" class="form-control w-auto flex-grow-1" placeholder="Description (optional)" aria-label="Description" autocomplete="off" />
+                    <div class="form-check mb-0">
+                        <input type="checkbox" class="form-check-input" name="isMoment" value="true" id="new-moment-@group.Id" />
+                        <label class="form-check-label" for="new-moment-@group.Id">Moment</label>
+                    </div>
+                    <button type="submit" class="btn btn-tl px-4">Add</button>
+                </form>
+                <div class="form-text">The code and Moment / Span cannot be changed after adding.</div>
+            </div>
+        }
+
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-2">New group</h2>
+            <form method="post" asp-page-handler="AddGroup" class="d-flex flex-wrap gap-2">
+                <input type="text" name="name" maxlength="60" class="form-control w-auto flex-grow-1" placeholder="New group name" aria-label="New group name" autocomplete="off" />
+                <button type="submit" class="btn btn-tl px-4">Add</button>
+            </form>
+        </div>
+    </div>
+</section>

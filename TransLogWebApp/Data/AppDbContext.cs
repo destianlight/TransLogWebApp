@@ -32,6 +32,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<GpsFix> GpsFixes => Set<GpsFix>();
 
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+
+    public DbSet<EventGroup> EventGroups => Set<EventGroup>();
+
+    public DbSet<EventType> EventTypes => Set<EventType>();
+
+    public DbSet<EventTypeCompany> EventTypeCompanies => Set<EventTypeCompany>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -54,6 +62,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         b.Entity<TrailerType>(t =>
         {
             t.HasIndex(x => x.Name).IsUnique();
+        });
+
+        // System settings: one row per setting, the key is the primary key.
+        b.Entity<SystemSetting>(s =>
+        {
+            s.HasKey(x => x.Key);
+        });
+
+        // Event groups and event types: one global list kept by TransLog (system admin), never deleted, only switched off.
+        b.Entity<EventGroup>(g =>
+        {
+            g.HasIndex(x => x.Name).IsUnique();
+        });
+
+        b.Entity<EventType>(t =>
+        {
+            t.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Restrict);
+            t.HasIndex(x => x.Code).IsUnique();
+            t.HasIndex(x => x.Name).IsUnique();
+            t.HasIndex(x => x.GroupId);
+        });
+
+        // "Only for these companies": a type with no rows here is for every company.
+        b.Entity<EventTypeCompany>(l =>
+        {
+            l.HasKey(x => new { x.EventTypeId, x.CompanyId });
+            l.HasOne(x => x.EventType).WithMany().HasForeignKey(x => x.EventTypeId).OnDelete(DeleteBehavior.Cascade);
+            l.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            l.HasIndex(x => x.CompanyId);
         });
 
         b.Entity<Vehicle>(v =>
