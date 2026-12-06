@@ -22,6 +22,10 @@ CultureInfo.CurrentUICulture = culture;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHttpClient();
+// Part 7a1: AI. Test button (short), AI calls (long: a photo can take a while), exchange rate.
+builder.Services.AddHttpClient(TransLogWebApp.Ai.AiProviders.HttpName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient(TransLogWebApp.Ai.AiClientFactory.HttpName, c => c.Timeout = TimeSpan.FromSeconds(180));
+builder.Services.AddHttpClient(TransLogWebApp.Ai.HttpRateFetcher.HttpName, c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHttpContextAccessor();
 
 // ---- Database ----
@@ -147,6 +151,16 @@ builder.Services.AddScoped<TransLogWebApp.Fleet.LinkService>();
 builder.Services.AddScoped<TransLogWebApp.Fleet.TrailerLinkService>();
 builder.Services.AddScoped<TransLogWebApp.Capture.MediaStorage>();
 builder.Services.AddScoped<TransLogWebApp.Capture.UploadKeys>();
+
+// Part 7a1: AI providers, prices, the AI log and the daily exchange rate.
+builder.Services.AddSingleton<TransLogWebApp.Ai.AiKeys>();
+builder.Services.AddSingleton<TransLogWebApp.Ai.IAiClientFactory, TransLogWebApp.Ai.AiClientFactory>();
+builder.Services.AddSingleton<TransLogWebApp.Ai.AiLog>();
+builder.Services.AddScoped<TransLogWebApp.Ai.AiProviders>();
+builder.Services.AddScoped<TransLogWebApp.Ai.PriceCheck>();
+builder.Services.AddScoped<TransLogWebApp.Ai.IRateFetcher, TransLogWebApp.Ai.HttpRateFetcher>();
+builder.Services.AddScoped<TransLogWebApp.Ai.ExchangeRates>();
+builder.Services.AddHostedService<TransLogWebApp.Ai.RateUpdater>();
 
 var app = builder.Build();
 

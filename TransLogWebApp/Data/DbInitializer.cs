@@ -36,6 +36,9 @@ public static class DbInitializer
         // Starting settings, event groups and event types. This must run before the system admin check below, which returns early.
         await SystemSeed.RunAsync(db);
 
+        // Part 7a1: the DeepSeek provider, its starting price and the rate settings.
+        await TransLogWebApp.Ai.AiSeeds.RunAsync(db);
+
         var users = sp.GetRequiredService<UserManager<AppUser>>();
         if ((await users.GetUsersInRoleAsync(Roles.SysAdmin)).Count > 0)
             return;

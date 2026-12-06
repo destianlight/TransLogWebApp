@@ -1,0 +1,121 @@
+@page "/sysadmin/ai/providers/edit/{id:int?}"
+@model TransLogWebApp.Pages.SysAdmin.Ai.ProviderEditModel
+@{
+    ViewData["Title"] = Model.Provider?.Name ?? "Add AI provider";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 860px">
+        <p class="mb-2"><a href="/sysadmin/ai/providers">&larr; AI providers</a></p>
+        <h1 class="tl-h2 mb-3">@(Model.Provider?.Name ?? "Add AI provider")</h1>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success" style="overflow-wrap: anywhere">@message</div>
+        }
+        @if (TempData["TestError"] is string testError)
+        {
+            <div class="alert alert-danger" style="overflow-wrap: anywhere">@testError</div>
+        }
+
+        @if (Model.Provider is not null)
+        {
+            <div class="tl-card mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="small text-body-secondary">API key</div>
+                        <div class="fw-semibold">@Model.KeyStatus</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-secondary" href="/sysadmin/ai/providers/@Model.Provider.Id/prices">Prices</a>
+                        <form method="post" asp-page-handler="Test" asp-route-id="@Model.Provider.Id">
+                            <button type="submit" class="btn btn-outline-secondary"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#lightning-charge-fill"></use></svg> Test</button>
+                        </form>
+                        <form method="post" asp-page-handler="Try" asp-route-id="@Model.Provider.Id">
+                            <button type="submit" class="btn btn-outline-secondary"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Try a call</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="form-text mt-2">
+                    <strong>Test</strong> is free: it checks the key and that the model exists.
+                    <strong>Try a call</strong> sends one tiny question (a fraction of a cent) and shows the answer, tokens and cost; it appears in the <a href="/sysadmin/ai/log">AI log</a>.
+                </div>
+            </div>
+        }
+
+        <form method="post" class="tl-card" autocomplete="off">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small" role="alert"></div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label asp-for="Form.Name" class="form-label">Name</label>
+                    <input asp-for="Form.Name" class="form-control" maxlength="100" />
+                </div>
+                <div class="col-md-6">
+                    <label for="Form_Key" class="form-label">Key</label>
+                    @if (Model.Provider is not null)
+                    {
+                        <input id="Form_Key" class="form-control font-monospace" value="@Model.Provider.Key" readonly />
+                    }
+                    else
+                    {
+                        <input asp-for="Form.Key" class="form-control font-monospace" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="deepseek2" />
+                        <div class="form-text">Lower case letters, digits or _. Cannot be changed later.</div>
+                    }
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Kind</label>
+                    <input class="form-control" value="DeepSeek" readonly />
+                    <div class="form-text">OpenRouter and other OpenAI-style APIs come later.</div>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Form.Model" class="form-label">Model</label>
+                    <input asp-for="Form.Model" class="form-control font-monospace" maxlength="100" autocapitalize="none" spellcheck="false" />
+                </div>
+                <div class="col-12">
+                    <label asp-for="Form.BaseUrl" class="form-label">Base URL</label>
+                    <input asp-for="Form.BaseUrl" class="form-control font-monospace" maxlength="200" autocapitalize="none" spellcheck="false" />
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Form.OfficialDomain" class="form-label">Official domain</label>
+                    <input asp-for="Form.OfficialDomain" class="form-control font-monospace" maxlength="100" autocapitalize="none" spellcheck="false" placeholder="deepseek.com" />
+                    <div class="form-text">Check provider only trusts prices found on this domain.</div>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Form.PricingUrl" class="form-label">Pricing page</label>
+                    <input asp-for="Form.PricingUrl" class="form-control font-monospace" maxlength="300" autocapitalize="none" spellcheck="false" />
+                </div>
+            </div>
+
+            <h2 class="h5 mt-4">API key</h2>
+            <p class="small text-body-secondary mb-2">
+                Stored encrypted and never shown again. Leave the box empty to keep the current key.
+                @if (Model.KeyFromServer)
+                {
+                    <strong>A key in the server settings is in use; it wins over a typed key.</strong>
+                }
+            </p>
+            <input asp-for="Form.ApiKey" type="password" class="form-control font-monospace mb-2" autocomplete="new-password" autocapitalize="none" spellcheck="false" placeholder="sk-…" />
+            @if (Model.Provider?.ApiKeyProtected is not null)
+            {
+                <div class="form-check mb-3">
+                    <input asp-for="Form.ClearKey" class="form-check-input" />
+                    <label asp-for="Form.ClearKey" class="form-check-label">Clear the stored key</label>
+                </div>
+            }
+
+            <div class="form-check form-switch mt-4">
+                <input asp-for="Form.IsActive" class="form-check-input" role="switch" />
+                <label asp-for="Form.IsActive" class="form-check-label">On</label>
+            </div>
+            <div class="form-check form-switch mb-4">
+                <input asp-for="Form.IsGlobal" class="form-check-input" role="switch" />
+                <label asp-for="Form.IsGlobal" class="form-check-label">Global provider (does the work for all companies)</label>
+                <div class="form-text">Turning this on here turns it off on the provider that has it now.</div>
+            </div>
+
+            <button type="submit" class="btn btn-tl">Save</button>
+        </form>
+    </div>
+</section>

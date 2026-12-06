@@ -40,6 +40,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<EventTypeCompany> EventTypeCompanies => Set<EventTypeCompany>();
 
+    public DbSet<AiProvider> AiProviders => Set<AiProvider>();
+
+    public DbSet<AiPrice> AiPrices => Set<AiPrice>();
+
+    public DbSet<AiCall> AiCalls => Set<AiCall>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -186,6 +192,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             k.HasIndex(x => x.KeyHash).IsUnique();
             k.Property(x => x.KeyHash).HasMaxLength(64);
             k.Property(x => x.DeviceInfo).HasMaxLength(300);
+        });
+
+        // Part 7a1: AI providers, their prices and the AI call log. Platform tables (no company), kept by TransLog.
+        b.Entity<AiProvider>(p =>
+        {
+            p.HasIndex(x => x.Key).IsUnique();
+        });
+
+        b.Entity<AiPrice>(p =>
+        {
+            p.HasOne(x => x.AiProvider).WithMany().HasForeignKey(x => x.AiProviderId).OnDelete(DeleteBehavior.Restrict);
+            p.HasIndex(x => new { x.AiProviderId, x.Model, x.EffectiveFrom });
+            p.Property(x => x.InputPerM).HasPrecision(18, 8);
+            p.Property(x => x.CachedInputPerM).HasPrecision(18, 8);
+            p.Property(x => x.OutputPerM).HasPrecision(18, 8);
+            p.Property(x => x.OffPeakInputPerM).HasPrecision(18, 8);
+            p.Property(x => x.OffPeakCachedPerM).HasPrecision(18, 8);
+            p.Property(x => x.OffPeakOutputPerM).HasPrecision(18, 8);
+        });
+
+        b.Entity<AiCall>(c =>
+        {
+            c.HasOne<AiProvider>().WithMany().HasForeignKey(x => x.AiProviderId).OnDelete(DeleteBehavior.Restrict);
+            c.HasIndex(x => x.At);
+            c.HasIndex(x => new { x.PromptKey, x.At });
+            c.HasIndex(x => x.MediaId);
+            c.HasIndex(x => new { x.CompanyId, x.At });
+            c.Property(x => x.CostUsd).HasPrecision(18, 8);
+            c.Property(x => x.UsdToZar).HasPrecision(18, 4);
+            c.Property(x => x.CostZar).HasPrecision(18, 8);
         });
 
         b.Entity<LoginLog>(l =>

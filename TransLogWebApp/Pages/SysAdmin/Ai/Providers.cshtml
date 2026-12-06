@@ -1,0 +1,71 @@
+@page "/sysadmin/ai/providers"
+@model TransLogWebApp.Pages.SysAdmin.Ai.ProvidersModel
+@using TransLogWebApp.Ai
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "AI providers";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 980px">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h1 class="tl-h2 mb-0">AI providers</h1>
+            <a class="btn btn-tl" href="/sysadmin/ai/providers/edit"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#plus-lg"></use></svg> Add provider</a>
+        </div>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <p class="text-body-secondary">
+            The AI that analyses the drivers' media. The <strong>global</strong> provider does the work for every company
+            (a choice per company comes later). Costs are shown on TransLog pages only, never to a company.
+            Rand per US dollar: <strong>R@(AiPricing.Show(Model.UsdToZar))</strong> (<a href="/sysadmin/settings#ai">change</a>).
+        </p>
+
+        @foreach (var r in Model.Rows)
+        {
+            var p = r.Provider;
+            <div class="tl-card mb-3" data-provider="@p.Key">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div>
+                        <h2 class="h5 mb-1"><a href="/sysadmin/ai/providers/edit/@p.Id">@p.Name</a></h2>
+                        <div class="small text-body-secondary"><code>@p.Key</code> · @p.Model · @p.BaseUrl</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1">
+                        @if (p.IsGlobal)
+                        {
+                            <span class="badge text-bg-primary">Global</span>
+                        }
+                        @if (p.IsActive) { <span class="badge text-bg-success">On</span> } else { <span class="badge text-bg-secondary">Off</span> }
+                    </div>
+                </div>
+                <dl class="row small mt-3 mb-0">
+                    <dt class="col-sm-3">API key</dt>
+                    <dd class="col-sm-9">@r.KeyStatus</dd>
+                    <dt class="col-sm-3">Price now</dt>
+                    <dd class="col-sm-9">
+                        @if (r.Price is AiPrice price)
+                        {
+                            <span>@AiPricing.Usd(price.InputPerM) in · @AiPricing.Usd(price.CachedInputPerM) cached · @AiPricing.Usd(price.OutputPerM) out per 1M tokens</span>
+                            if (AiPricing.HasOffPeak(price))
+                            {
+                                <div class="text-body-secondary">Off-peak @AiPricing.Usd(price.OffPeakInputPerM) · @AiPricing.Usd(price.OffPeakCachedPerM) · @AiPricing.Usd(price.OffPeakOutputPerM); peak @price.PeakHoursUtc UTC @price.PeakDays</div>
+                            }
+                        }
+                        else
+                        {
+                            <span class="text-danger">No price for @p.Model: costs cannot be worked out.</span>
+                        }
+                        <div>
+                            <a href="/sysadmin/ai/providers/@p.Id/prices">Prices and history</a> ·
+                            <a href="/sysadmin/ai/providers/@p.Id/check"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-repeat"></use></svg> Check provider</a>
+                        </div>
+                    </dd>
+                </dl>
+            </div>
+        }
+    </div>
+</section>

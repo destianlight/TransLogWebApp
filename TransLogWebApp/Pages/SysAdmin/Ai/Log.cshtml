@@ -1,0 +1,120 @@
+@page "/sysadmin/ai/log"
+@model TransLogWebApp.Pages.SysAdmin.Ai.LogModel
+@using TransLogWebApp.Ai
+@{
+    ViewData["Title"] = "AI log";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <h1 class="tl-h2 mb-2">AI log</h1>
+        <p class="text-body-secondary mb-3">
+            Every AI call, newest first (the last @LogModel.PageSize). Costs are estimates from the tokens the provider reports,
+            shown in rand at the rate of the call. TransLog only: companies never see costs.
+        </p>
+
+        <div class="d-flex flex-wrap gap-3 mb-3">
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Today</div>
+                <div class="fw-semibold">@Model.Today.Calls calls · @AiPricing.Rand(Model.Today.Zar)</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">This month</div>
+                <div class="fw-semibold">@Model.Month.Calls calls · @AiPricing.Rand(Model.Month.Zar)</div>
+            </div>
+        </div>
+
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <select name="key" class="form-select w-auto" aria-label="What the call was for">
+                <option value="">All kinds</option>
+                @foreach (var k in Model.Keys)
+                {
+                    <option value="@k" selected="@(k == Model.Key)">@k</option>
+                }
+            </select>
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" name="failed" value="true" id="failed" checked="@Model.FailedOnly" />
+                <label class="form-check-label" for="failed">Failed only</label>
+            </div>
+            <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Show</button>
+        </form>
+
+        @if (Model.Rows.Count == 0)
+        {
+            <p class="text-body-secondary">No AI calls yet. Use <strong>Test</strong> or <strong>Try a call</strong> on a provider's page.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table small align-middle">
+                    <thead>
+                        <tr><th>When</th><th>Kind</th><th>Provider · model</th><th>Tokens in (cached) · out</th><th>Seconds</th><th>Cost</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Rows)
+                        {
+                            var c = r.Call;
+                            <tr>
+                                <td class="text-nowrap">@Sast.FromUtc(c.At).ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td>
+                                    <code>@c.PromptKey</code>@(c.PromptVersion is int v ? $" v{v}" : "")
+                                    @if (c.Think)
+                                    {
+                                        <span class="badge text-bg-info">think</span>
+                                    }
+                                    @if (r.Company is string co)
+                                    {
+                                        <div class="text-body-secondary">@co@(c.MediaId is long m ? $" · media {m}" : "")</div>
+                                    }
+                                </td>
+                                <td>@r.Provider<div class="text-body-secondary">@c.Model</div></td>
+                                <td class="text-nowrap">@c.InputTokens (@c.CachedTokens) · @c.OutputTokens</td>
+                                <td>@((c.DurationMs / 1000.0).ToString("0.0"))</td>
+                                <td class="text-nowrap">
+                                    @if (c.CostZar is decimal zar)
+                                    {
+                                        <span>@AiPricing.Rand(zar)</span>
+                                        <div class="text-body-secondary">@AiPricing.Usd(Math.Round(c.CostUsd ?? 0, 6))@(c.Peak ? " peak" : "")</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">–</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (c.Ok)
+                                    {
+                                        <span class="badge text-bg-success">OK</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-danger">Failed</span>
+                                    }
+                                </td>
+                            </tr>
+                            @if (c.Error is not null || c.RawAnswer is not null)
+                            {
+                                <tr class="border-0">
+                                    <td colspan="7" class="pt-0">
+                                        @if (c.Error is string err)
+                                        {
+                                            <div class="text-danger" style="overflow-wrap: anywhere">@err</div>
+                                        }
+                                        @if (c.RawAnswer is string raw)
+                                        {
+                                            <details>
+                                                <summary class="small">Answer (@raw.Length characters)</summary>
+                                                <textarea class="form-control font-monospace small" rows="6" readonly>@raw</textarea>
+                                            </details>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>

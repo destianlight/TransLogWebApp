@@ -41,12 +41,45 @@ public static class SettingKeys
 
     public const int MaxDistanceMetres = 5000;
 
+    /// <summary>Part 7a1: rand per US dollar, used to show AI costs in rand (system admin pages only).</summary>
+    public const string UsdToZar = "Ai.UsdToZar";
+
+    /// <summary>Starting value only (early December 2026); the daily update or a system admin keeps it current.</summary>
+    public const decimal DefaultUsdToZar = 16.50m;
+
+    public const string UsdToZarDescription = "Rand per US dollar, used to show AI costs in rand.";
+
+    /// <summary>Part 7a1: "true" = fetch the rate once a day in the background (missing = on).</summary>
+    public const string UsdToZarDaily = "Ai.UsdToZarDaily";
+
+    public const string UsdToZarDailyDescription = "Fetch the rand per US dollar rate once a day (Frankfurter, else the European Central Bank).";
+
     public const string DistanceCutoffDescription =
         "How close (in metres) GPS points must be to count as the same place. An event type can use a wider distance of its own.";
 }
 
 public static class SystemSettingsExtensions
 {
+    /// <summary>The text value of a setting, or null when it is missing.</summary>
+    public static Task<string?> GetSettingAsync(this AppDbContext db, string key) =>
+        db.SystemSettings.AsNoTracking().Where(s => s.Key == key).Select(s => (string?)s.Value).FirstOrDefaultAsync();
+
+    /// <summary>Sets a setting (adds it when missing, as one with its own screen). True when the value changed. Call SaveChanges after.</summary>
+    public static async Task<bool> SetSettingAsync(this AppDbContext db, string key, string value, string? description = null)
+    {
+        var row = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == key);
+        if (row is null)
+        {
+            row = new SystemSetting { Key = key, HasOwnScreen = true, Description = description };
+            db.SystemSettings.Add(row);
+        }
+        else if (row.Value == value)
+            return false;
+        row.Value = value;
+        row.UpdatedAt = DateTime.UtcNow;
+        return true;
+    }
+
     /// <summary>The value of a whole-number setting, or the fallback when it is missing or not a number.</summary>
     public static async Task<int> GetIntSettingAsync(this AppDbContext db, string key, int fallback)
     {
