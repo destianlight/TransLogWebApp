@@ -11,7 +11,7 @@
         <h1 class="tl-h2 mb-2">Event types</h1>
         <p class="text-body-secondary mb-4">
             One list for all companies; only TransLog changes it. Each type belongs to one group.
-            A <strong>Span</strong> has a start and an end; a <strong>Moment</strong> is one point in time.
+            A <strong>Span</strong> has a start and an end; a <strong>Moment</strong> is one point in time (tick Moment on a type to change it; a Moment has no distance of its own).
             Nothing is deleted: switch a type off and it is no longer offered, but it stays on what already has it.
             A type with no companies ticked is for every company.
         </p>
@@ -51,15 +51,19 @@
                         <input type="hidden" name="id" value="@t.Id" />
                         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
                             <input type="text" name="name" value="@t.Name" maxlength="60" class="form-control w-auto flex-grow-1" aria-label="Name" autocomplete="off" />
-                            <span class="badge @(t.IsMoment ? "text-bg-info" : "text-bg-light border")">@(t.IsMoment ? "Moment" : "Span")</span>
                             <code class="small">@t.Code</code>
                             @if (t.IsLocked)
                             {
                                 <input type="hidden" name="active" value="true" />
+                                <span class="badge @(t.IsMoment ? "text-bg-info" : "text-bg-light border")">@(t.IsMoment ? "Moment" : "Span")</span>
                                 <span class="badge text-bg-secondary">Always on</span>
                             }
                             else
                             {
+                                <div class="form-check mb-0">
+                                    <input type="checkbox" class="form-check-input" name="isMoment" value="true" id="type-moment-@t.Id" checked="@t.IsMoment" />
+                                    <label class="form-check-label" for="type-moment-@t.Id">Moment</label>
+                                </div>
                                 <div class="form-check mb-0">
                                     <input type="checkbox" class="form-check-input" name="active" value="true" id="type-active-@t.Id" checked="@t.IsActive" />
                                     <label class="form-check-label" for="type-active-@t.Id">Active</label>
@@ -135,7 +139,7 @@
                     </div>
                     <button type="submit" class="btn btn-tl px-4">Add</button>
                 </form>
-                <div class="form-text">The code and Moment / Span cannot be changed after adding.</div>
+                <div class="form-text">The code cannot be changed after adding. Moment / Span can be changed later.</div>
             </div>
         }
 

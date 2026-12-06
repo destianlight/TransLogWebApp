@@ -9,7 +9,7 @@ Added in one step:
 - One global event type list, kept by system admin only. A type belongs to exactly one group.
 - A type with no rows in `EventTypeCompanies` is for every company.
 - `Unknown` is locked: always on, always for every company.
-- A Moment has no own distance (hidden and ignored). A Span's own distance is empty = use the global cut-off.
+- Moment or Span can be changed on the Event types page. A Moment has no own distance (cleared when switching to Moment). A Span's own distance is empty = use the global cut-off.
 - `requiredEvidence` is not part of this step.
 
 Not in this step: the analysis that uses these tables.

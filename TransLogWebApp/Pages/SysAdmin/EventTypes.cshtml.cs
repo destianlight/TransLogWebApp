@@ -8,7 +8,7 @@ namespace TransLogWebApp.Pages.SysAdmin;
 
 /// <summary>
 /// The event groups and event types. One global list kept by TransLog (system admin) only; a company cannot change it.
-/// A type belongs to exactly one group, may have a distance of its own (Spans only), and may be limited to certain
+/// A type belongs to exactly one group, is a Span or a Moment (can be changed), may have a distance of its own (Spans only), and may be limited to certain
 /// companies. Nothing is deleted, only switched off. The locked type (Unknown) always stays on and for every company.
 /// </summary>
 public class EventTypesModel(AppDbContext db) : PageModel
@@ -106,7 +106,7 @@ public class EventTypesModel(AppDbContext db) : PageModel
     }
 
     public async Task<IActionResult> OnPostSaveTypeAsync(
-        int id, int groupId, string? name, string? description, bool active, int? distanceMetres, List<int>? companyIds)
+        int id, int groupId, string? name, string? description, bool active, bool isMoment, int? distanceMetres, List<int>? companyIds)
     {
         var cleanName = (name ?? "").Trim();
         var cleanDescription = CleanDescription(description);
@@ -124,8 +124,11 @@ public class EventTypesModel(AppDbContext db) : PageModel
         if (await db.EventTypes.AnyAsync(t => t.Name == cleanName && t.Id != id))
             return Fail($"There is already an event type called {cleanName}.");
 
-        // A Moment is one point in time, so it has no distance of its own.
-        int? distance = type.IsMoment ? null : distanceMetres;
+        // Moment or Span can be changed. The locked type keeps its setting.
+        var moment = type.IsLocked ? type.IsMoment : isMoment;
+
+        // A Moment is one point in time, so it has no distance of its own (switching to Moment clears it).
+        int? distance = moment ? null : distanceMetres;
         if (distance is not null && (distance < SettingKeys.MinDistanceMetres || distance > SettingKeys.MaxDistanceMetres))
             return Fail($"The distance must be between {SettingKeys.MinDistanceMetres} and {SettingKeys.MaxDistanceMetres} metres, or empty to use the global one.");
 
@@ -141,6 +144,7 @@ public class EventTypesModel(AppDbContext db) : PageModel
         type.Name = cleanName;
         type.Description = cleanDescription;
         type.IsActive = type.IsLocked || active;
+        type.IsMoment = moment;
         type.DistanceMetres = distance;
 
         var existing = await db.EventTypeCompanies.Where(l => l.EventTypeId == id).ToListAsync();
