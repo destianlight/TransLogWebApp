@@ -24,30 +24,30 @@ public static class SystemSeed
         }),
         ("Cargo", new Seed[]
         {
-            new("Load", "Load"),
-            new("Offload", "Offload"),
+            new("Load", "Load", Description: "Cargo going on at a depot, farm, mine or warehouse"),
+            new("Offload", "Offload", Description: "Cargo coming off at the customer or destination"),
         }),
         ("Vehicle", new Seed[]
         {
-            new("Refuel", "Refuel"),
-            new("TrailerChange", "Trailer Change"),
-            new("VehicleChange", "Vehicle Change"),
-            new("Breakdown", "Breakdown"),
-            new("Maintenance", "Maintenance"),
-            new("Wash", "Wash"),
+            new("Refuel", "Refuel", Description: "Diesel or AdBlue at a station or depot pump"),
+            new("TrailerChange", "Trailer Change", Description: "Trailer hitched, unhitched or swapped"),
+            new("VehicleChange", "Vehicle Change", Description: "Driver moves to another truck or tractor unit"),
+            new("Breakdown", "Breakdown", Description: "Unplanned stop for a fault, puncture or tow"),
+            new("Maintenance", "Maintenance", Description: "Planned service or repair at a workshop or yard"),
+            new("Wash", "Wash", Description: "Truck or trailer washed at a wash bay"),
         }),
         ("Road & Compliance", new Seed[]
         {
-            new("Weighbridge", "Weighbridge"),
-            new("TollGate", "Toll Gate", Moment: true),
-            new("BorderCrossing", "Border Crossing"),
-            new("Inspection", "Inspection"),
+            new("Weighbridge", "Weighbridge", Description: "Axle or gross weighing"),
+            new("TollGate", "Toll Gate", Moment: true, Description: "Passing a toll plaza"),
+            new("BorderCrossing", "Border Crossing", Description: "Border post, customs or immigration queue and clearance"),
+            new("Inspection", "Inspection", Description: "Roadblock, traffic or police stop, vehicle or load check"),
         }),
         ("Incidents", new Seed[]
         {
-            new("Accident", "Accident"),
-            new("CargoDamage", "Cargo Damage", Moment: true),
-            new("SecurityIncident", "Security Incident"),
+            new("Accident", "Accident", Description: "Collision or crash involving the truck"),
+            new("CargoDamage", "Cargo Damage", Moment: true, Description: "Damaged, wet or spilled cargo"),
+            new("SecurityIncident", "Security Incident", Description: "Theft, hijacking, break-in or threat"),
         }),
         ("System", new Seed[]
         {
@@ -73,7 +73,10 @@ public static class SystemSeed
         }
 
         if (await db.EventGroups.AnyAsync() || await db.EventTypes.AnyAsync())
+        {
+            await FillMissingDescriptionsAsync(db);
             return;
+        }
 
         var typeOrder = 0;
         var groupOrder = 0;
@@ -98,5 +101,33 @@ public static class SystemSeed
             }
         }
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives a seeded type its starting description when it has none (types seeded before descriptions existed).
+    /// Matched by Code. A description typed by the system admin is never overwritten.
+    /// </summary>
+    private static async Task FillMissingDescriptionsAsync(AppDbContext db)
+    {
+        var wanted = Plan.SelectMany(g => g.Types)
+            .Where(t => t.Description is not null)
+            .ToDictionary(t => t.Code, t => t.Description!);
+
+        var empty = await db.EventTypes
+            .Where(t => t.Description == null || t.Description == "")
+            .ToListAsync();
+
+        var changed = false;
+        foreach (var type in empty)
+        {
+            if (wanted.TryGetValue(type.Code, out var description))
+            {
+                type.Description = description;
+                changed = true;
+            }
+        }
+
+        if (changed)
+            await db.SaveChangesAsync();
     }
 }
