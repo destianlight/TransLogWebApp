@@ -1,0 +1,100 @@
+@* Part 7a2: the company's yes/no photo checks. Used by /company/checks and /sysadmin/companies/{id}/checks. *@
+@model TransLogWebApp.Ai.CompanyChecks.View
+@using TransLogWebApp.Data
+@{
+    var groups = Model.Targets.GroupBy(t => t.Group).ToList();
+
+    // One check: question, what it is for, on/off and Save, all in one form.
+    Func<TransLogWebApp.Ai.CompanyChecks.Row, object> CheckRow = @<div class="tl-card py-2">
+        <form method="post" asp-page-handler="Save" asp-route-id="@Model.RouteId">
+            <input type="hidden" name="checkId" value="@item.Check.Id" />
+            <textarea class="form-control form-control-sm mb-2" name="question" rows="2" maxlength="@CompanyCheck.MaxQuestion" aria-label="Question">@item.Check.Question</textarea>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <select name="target" class="form-select form-select-sm w-auto flex-grow-1" aria-label="What the check is for">
+                    @if (item.TargetOff)
+                    {
+                        <option value="@item.TargetValue" selected>@item.TargetLabel (switched off by TransLog)</option>
+                    }
+                    @foreach (var g in groups)
+                    {
+                        <optgroup label="@g.Key">
+                            @foreach (var t in g)
+                            {
+                                <option value="@t.Value" selected="@(t.Value == item.TargetValue)">@t.Label</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <div class="form-check mb-0">
+                    <input type="checkbox" class="form-check-input" name="active" value="true" id="check-active-@item.Check.Id" checked="@item.Check.IsActive" />
+                    <label class="form-check-label small" for="check-active-@item.Check.Id">Ask it</label>
+                </div>
+                <span class="small text-body-secondary">#@item.Check.Id</span>
+                <button type="submit" class="btn btn-sm btn-outline-secondary px-3">Save</button>
+            </div>
+        </form>
+    </div>;
+}
+
+<p class="text-body-secondary small mb-4">
+    Yes/no questions the AI answers on every photo, for example "Is an open diesel tank or filler neck visible?" on a
+    Fuel Slip, or "Is the load strapped and covered?" on a Load. Each check is for one document type or one event type;
+    the AI only answers the ones that fit the photo (yes, no or not clear). A "no" or a missing answer is flagged for
+    the office later. Nothing is deleted: switch a check off to stop asking it. At most @CompanyCheck.MaxActive active checks.
+</p>
+
+@if (TempData["Message"] is string message)
+{
+    <div class="alert alert-success">@message</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-warning">@error</div>
+}
+
+<form method="post" asp-page-handler="Add" asp-route-id="@Model.RouteId" class="tl-card mb-4">
+    <label class="form-label fw-semibold" for="newQuestion">New check</label>
+    <textarea class="form-control mb-2" id="newQuestion" name="question" rows="2" maxlength="@CompanyCheck.MaxQuestion" placeholder="e.g. Is an open diesel tank or filler neck visible?"></textarea>
+    <div class="d-flex flex-wrap gap-2">
+        <select name="target" class="form-select w-auto flex-grow-1" aria-label="What the check is for">
+            <option value="">For which document or event?</option>
+            @foreach (var g in groups)
+            {
+                <optgroup label="@g.Key">
+                    @foreach (var t in g)
+                    {
+                        <option value="@t.Value">@t.Label</option>
+                    }
+                </optgroup>
+            }
+        </select>
+        <button type="submit" class="btn btn-tl px-4">Add</button>
+    </div>
+    <div class="form-text">Ask about one thing the photo can show. At most @CompanyCheck.MaxQuestion characters.</div>
+</form>
+
+<h2 class="h5 mb-2">Asked <span class="text-body-secondary fw-normal">(@Model.Active.Count)</span></h2>
+@if (Model.Active.Count == 0)
+{
+    <div class="tl-card mb-4"><p class="mb-0">No checks yet. The AI still reads every photo; it just asks no extra questions.</p></div>
+}
+else
+{
+    <div class="d-grid gap-2 mb-4">
+        @foreach (var r in Model.Active)
+        {
+            @CheckRow(r)
+        }
+    </div>
+}
+
+@if (Model.Off.Count > 0)
+{
+    <h2 class="h5 mb-2">Switched off <span class="text-body-secondary fw-normal">(@Model.Off.Count)</span></h2>
+    <div class="d-grid gap-2">
+        @foreach (var r in Model.Off)
+        {
+            @CheckRow(r)
+        }
+    </div>
+}

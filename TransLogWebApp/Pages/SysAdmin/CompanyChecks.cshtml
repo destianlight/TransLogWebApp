@@ -1,0 +1,15 @@
+@page "/sysadmin/companies/{id:int}/checks"
+@model TransLogWebApp.Pages.SysAdmin.CompanyChecksModel
+@{
+    ViewData["Title"] = $"Photo checks – {Model.ChecksView.CompanyName}";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 760px">
+        <p class="mb-2"><a href="/sysadmin/companies/@Model.Id">&larr; @Model.ChecksView.CompanyName</a></p>
+        <h1 class="tl-h2 mb-1">Photo checks</h1>
+        <p class="small text-body-secondary mb-2">The company manages these itself too (Owner, Admin, Manager). Changes here show on their page at once.</p>
+        <partial name="_CompanyChecks" model="Model.ChecksView" />
+    </div>
+</section>

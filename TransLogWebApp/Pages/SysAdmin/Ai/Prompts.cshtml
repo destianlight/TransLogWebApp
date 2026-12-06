@@ -1,0 +1,68 @@
+@page "/sysadmin/ai/prompts"
+@model TransLogWebApp.Pages.SysAdmin.Ai.PromptsModel
+@{
+    ViewData["Title"] = "AI prompts";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 860px">
+        <h1 class="tl-h2 mb-2">AI prompts</h1>
+        <p class="text-body-secondary mb-4">
+            The instructions the AI gets, as plain text. Write or improve them anywhere (another AI is fine) and paste them in.
+            Every save is a new version; old versions are kept and any of them can be made active again.
+            The answer format is added by TransLog after the text, so a prompt can never break the reading of the answer.
+        </p>
+
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        @if (Model.Rows.Count == 0)
+        {
+            <p class="text-body-secondary">No prompts yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive mb-4">
+                <table class="table align-middle">
+                    <thead>
+                        <tr><th>Key</th><th>Active</th><th>Versions</th><th>Last saved</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Rows)
+                        {
+                            <tr>
+                                <td>
+                                    <a href="/sysadmin/ai/prompts/@r.Key"><code>@r.Key</code></a>
+                                    @if (r.Think)
+                                    {
+                                        <span class="badge text-bg-info ms-1">Think</span>
+                                    }
+                                    @if (!r.HasFormat)
+                                    {
+                                        <span class="badge text-bg-light border ms-1" title="TransLog does not use this key yet">Not used yet</span>
+                                    }
+                                </td>
+                                <td>@(r.ActiveVersion is int v ? $"v{v}" : "none")</td>
+                                <td>@r.Versions</td>
+                                @* South Africa has no daylight saving: always UTC+2. *@
+                                <td>@r.LastSaved.AddHours(2).ToString("d MMM yyyy HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <div class="tl-card">
+            <h2 class="h5 mb-2">New prompt</h2>
+            <form method="post" asp-page-handler="New" class="d-flex flex-wrap gap-2">
+                <input type="text" name="key" maxlength="60" class="form-control w-auto flex-grow-1" placeholder="Key, e.g. event.match" aria-label="Key" autocomplete="off" />
+                <button type="submit" class="btn btn-tl px-4">Open</button>
+            </form>
+            <div class="form-text">Lower case, parts joined by dots. A key TransLog does not use yet can be written now and is picked up when its part is built.</div>
+        </div>
+    </div>
+</section>

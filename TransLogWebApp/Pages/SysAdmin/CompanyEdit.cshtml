@@ -28,6 +28,11 @@
             <button type="submit" class="btn btn-tl">Save</button>
         </form>
 
+        <a class="tl-card tl-card-link d-block mb-4" href="/sysadmin/companies/@Model.Id/checks">
+            <span class="fw-semibold"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#list-check"></use></svg> Photo checks</span>
+            <span class="small text-body-secondary d-block">The company's yes/no questions the AI answers on every photo.</span>
+        </a>
+
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
             <h2 class="h4 mb-0">Users</h2>
             <a class="btn btn-tl" href="/sysadmin/companies/@Model.Id/users/new">Add user</a>

@@ -1,0 +1,98 @@
+@page "/sysadmin/ai/doc-types/edit/{id:int?}"
+@model TransLogWebApp.Pages.SysAdmin.Ai.DocTypeEditModel
+@using TransLogWebApp.Ai
+@{
+    var t = Model.DocType;
+    ViewData["Title"] = t?.Name ?? "Add document type";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 980px">
+        <p class="mb-2"><a href="/sysadmin/ai/doc-types">&larr; Document types</a></p>
+        <h1 class="tl-h2 mb-1">@(t?.Name ?? "Add document type")</h1>
+        @if (t is not null)
+        {
+            <p class="text-body-secondary mb-3"><code>@t.Key</code> · v@(t.Version) · @(t.IsActive ? "on" : "off")</p>
+        }
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (Model.Errors.Count > 0)
+        {
+            <div class="alert alert-danger">
+                <div class="fw-semibold mb-1">Not saved:</div>
+                <ul class="mb-0 ps-3">
+                    @foreach (var e in Model.Errors)
+                    {
+                        <li style="overflow-wrap: anywhere">@e</li>
+                    }
+                </ul>
+            </div>
+        }
+        @if (Model.From is int from && t is not null)
+        {
+            <div class="alert alert-info">v@(from) is loaded into the box. Save to make it the current definition again (as a new version).</div>
+        }
+
+        <form method="post" asp-route-id="@t?.Id" class="tl-card mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <label class="form-label fw-semibold mb-0" for="definition">Definition (json)</label>
+                <div class="d-flex gap-2">
+                    <button type="submit" asp-page-handler="Tidy" asp-route-id="@t?.Id" class="btn btn-sm btn-outline-secondary">Tidy</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="definition">Copy</button>
+                </div>
+            </div>
+            <textarea id="definition" name="Definition" rows="28" maxlength="@DocTypeEditModel.MaxDefinition" class="form-control font-monospace small" spellcheck="false">@Model.Definition</textarea>
+
+            <details class="mt-3 small text-body-secondary">
+                <summary>How to write a definition</summary>
+                <ul class="mt-2 mb-0 ps-3">
+                    <li><code>key</code> letters and digits (never changes), <code>name</code>, <code>group</code> (a label), <code>eventHint</code> an event type code or null, <code>useWhen</code> when the AI should pick this type.</li>
+                    <li><code>fields</code>: each <code>{ "name", "slot", "hint", "req" }</code>. The name is what the AI returns, the hint helps it, <code>req: true</code> means a missing value is flagged for the office (never blocked).</li>
+                    <li>Slots (where the value is saved; each used once per type): @DocTypeDefinitions.SlotList(). Slots are for TransLog only and never go to the AI. Once documents of this type are saved, do not move a field to another slot.</li>
+                    <li><code>place</code>: the field that names the place (station, supplier, customer); <code>date</code>: the field with the document's own date and time (a Date slot).</li>
+                    <li><code>lines</code>: <code>{ "use": true }</code> for items, optional <code>categories</code> and <code>note</code>. <code>categories</code> at the top: the list for a Category field.</li>
+                    <li>Anything else (<code>checks</code>, <code>duplicate</code>, notes) is kept as typed for later parts.</li>
+                </ul>
+            </details>
+
+            <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                <div class="form-check mb-0">
+                    <input type="checkbox" class="form-check-input" name="Active" value="true" id="active" checked="@Model.Active" />
+                    <input type="hidden" name="Active" value="false" />
+                    <label class="form-check-label" for="active">Active (the AI gets this type)</label>
+                </div>
+                <button type="submit" asp-page-handler="Save" asp-route-id="@t?.Id" class="btn btn-tl px-4 ms-auto">Save</button>
+            </div>
+        </form>
+
+        @if (Model.AiText.Length > 0)
+        {
+            <div class="tl-card mb-4">
+                <h2 class="h6 mb-2">What the AI gets for this type</h2>
+                <pre class="small bg-body-tertiary border rounded p-2 mb-0" style="white-space: pre-wrap">@Model.AiText</pre>
+            </div>
+        }
+
+        @if (Model.History.Count > 0 && t is not null)
+        {
+            <h2 class="h5 mb-2">Older versions</h2>
+            @foreach (var h in Model.History)
+            {
+                <details class="tl-card py-2 mb-2">
+                    @* South Africa has no daylight saving: always UTC+2. *@
+                    <summary>v@(h.Version) · saved @h.SavedAt.AddHours(2).ToString("d MMM yyyy HH:mm") by @h.By</summary>
+                    <pre class="small bg-body-tertiary border rounded p-2 mt-2 mb-2" style="white-space: pre-wrap; max-height: 24rem; overflow: auto">@h.Definition</pre>
+                    <a class="btn btn-sm btn-outline-secondary" href="/sysadmin/ai/doc-types/edit/@t.Id?from=@h.Version">Load into the box</a>
+                </details>
+            }
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script src="/js/copy-text.js" asp-append-version="true"></script>
+}

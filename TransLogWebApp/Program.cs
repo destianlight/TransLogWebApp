@@ -136,6 +136,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizePage("/Company/Links", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Settings", Policies.CompanyOwner);
     o.Conventions.AuthorizePage("/Company/QuickPicks", Policies.FleetEdit);
+    o.Conventions.AuthorizePage("/Company/Checks", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Vehicles/New", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Vehicles/Edit", Policies.FleetEdit);
     o.Conventions.AuthorizePage("/Company/Trailers/New", Policies.FleetEdit);
@@ -160,6 +161,7 @@ builder.Services.AddScoped<TransLogWebApp.Ai.AiProviders>();
 builder.Services.AddScoped<TransLogWebApp.Ai.PriceCheck>();
 builder.Services.AddScoped<TransLogWebApp.Ai.IRateFetcher, TransLogWebApp.Ai.HttpRateFetcher>();
 builder.Services.AddScoped<TransLogWebApp.Ai.ExchangeRates>();
+builder.Services.AddScoped<TransLogWebApp.Ai.CompanyChecks>();
 builder.Services.AddHostedService<TransLogWebApp.Ai.RateUpdater>();
 
 var app = builder.Build();

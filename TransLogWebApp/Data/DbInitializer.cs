@@ -39,6 +39,9 @@ public static class DbInitializer
         // Part 7a1: the DeepSeek provider, its starting price and the rate settings.
         await TransLogWebApp.Ai.AiSeeds.RunAsync(db);
 
+        // Part 7a2: the starting prompts and the 7 first-release document types.
+        await TransLogWebApp.Ai.AiPromptSeeds.RunAsync(db, logger);
+
         var users = sp.GetRequiredService<UserManager<AppUser>>();
         if ((await users.GetUsersInRoleAsync(Roles.SysAdmin)).Count > 0)
             return;

@@ -46,6 +46,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<AiCall> AiCalls => Set<AiCall>();
 
+    public DbSet<AiPrompt> AiPrompts => Set<AiPrompt>();
+
+    public DbSet<DocumentType> DocumentTypes => Set<DocumentType>();
+
+    public DbSet<DocumentTypeHistory> DocumentTypeHistories => Set<DocumentTypeHistory>();
+
+    public DbSet<CompanyCheck> CompanyChecks => Set<CompanyCheck>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -222,6 +230,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             c.Property(x => x.CostUsd).HasPrecision(18, 8);
             c.Property(x => x.UsdToZar).HasPrecision(18, 4);
             c.Property(x => x.CostZar).HasPrecision(18, 8);
+        });
+
+        // Part 7a2: prompts (every version kept, one active per key), document types and the companies' photo checks.
+        b.Entity<AiPrompt>(p =>
+        {
+            p.HasIndex(x => new { x.Key, x.Version }).IsUnique();
+            p.HasIndex(x => x.Key).IsUnique().HasFilter("[IsActive] = 1").HasDatabaseName("IX_AiPrompts_ActiveKey");
+        });
+
+        b.Entity<DocumentType>(t =>
+        {
+            t.HasIndex(x => x.Key).IsUnique();
+            t.HasIndex(x => x.Name).IsUnique();
+        });
+
+        b.Entity<DocumentTypeHistory>(h =>
+        {
+            h.HasOne<DocumentType>().WithMany().HasForeignKey(x => x.DocumentTypeId).OnDelete(DeleteBehavior.Cascade);
+            h.HasIndex(x => new { x.DocumentTypeId, x.Version }).IsUnique();
+        });
+
+        b.Entity<CompanyCheck>(c =>
+        {
+            c.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne(x => x.DocumentType).WithMany().HasForeignKey(x => x.DocumentTypeId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne(x => x.EventType).WithMany().HasForeignKey(x => x.EventTypeId).OnDelete(DeleteBehavior.Restrict);
+            c.HasIndex(x => new { x.CompanyId, x.IsActive });
+            // Exactly one of the two: a check is for a document type or for an event type.
+            c.ToTable(t => t.HasCheckConstraint("CK_CompanyChecks_OneTarget",
+                "([DocumentTypeId] IS NULL AND [EventTypeId] IS NOT NULL) OR ([DocumentTypeId] IS NOT NULL AND [EventTypeId] IS NULL)"));
         });
 
         b.Entity<LoginLog>(l =>

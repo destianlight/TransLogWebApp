@@ -1,0 +1,63 @@
+@page "/sysadmin/ai/doc-types"
+@model TransLogWebApp.Pages.SysAdmin.Ai.DocTypesModel
+@{
+    ViewData["Title"] = "Document types";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 980px">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-2">
+            <h1 class="tl-h2 mb-0">Document types</h1>
+            <a class="btn btn-tl" href="/sysadmin/ai/doc-types/edit"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#plus-lg"></use></svg> Add document type</a>
+        </div>
+        <p class="text-body-secondary mb-4">
+            The kinds of document the AI reads from a photo. Each type is one json definition (fields, where each is saved,
+            a short hint for the AI). Active types go to the AI with every photo (as {{DocTypes}}). Nothing is deleted:
+            switch a type off and the AI no longer gets it.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr><th>Type</th><th>Group</th><th>Event hint</th><th>Fields</th><th>Version</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Rows)
+                    {
+                        var t = r.Type;
+                        <tr>
+                            <td>
+                                <a href="/sysadmin/ai/doc-types/edit/@t.Id">@t.Name</a>
+                                <div class="small"><code>@t.Key</code></div>
+                            </td>
+                            <td>@t.Group</td>
+                            <td>@(t.DefaultEventHint ?? "–")</td>
+                            <td>@(r.Fields + (r.Lines ? " + lines" : ""))</td>
+                            <td>v@(t.Version)</td>
+                            <td>
+                                @if (!r.Valid)
+                                {
+                                    <span class="badge text-bg-danger">Definition broken</span>
+                                }
+                                else if (t.IsActive)
+                                {
+                                    <span class="badge text-bg-success">On</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-secondary">Off</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>

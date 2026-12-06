@@ -1,0 +1,13 @@
+@page "/company/checks"
+@model TransLogWebApp.Pages.Company.ChecksModel
+@{
+    ViewData["Title"] = "Photo checks";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 760px">
+        <h1 class="tl-h2 mb-1">Photo checks</h1>
+        <partial name="_CompanyChecks" model="Model.ChecksView" />
+    </div>
+</section>

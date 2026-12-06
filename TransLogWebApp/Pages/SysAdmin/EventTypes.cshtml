@@ -15,6 +15,10 @@
             Nothing is deleted: switch a type off and it is no longer offered, but it stays on what already has it.
             A type with no companies ticked is for every company.
         </p>
+        <p class="text-body-secondary small mb-4">
+            The <strong>description is also the AI hint</strong>: it goes to the AI with every photo and note (as {{EventTypes}} in the prompts),
+            so say what the event is and what a photo of it usually shows. At most 200 characters.
+        </p>
 
         @if (TempData["Message"] is string message)
         {
@@ -72,7 +76,7 @@
                         </div>
 
                         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-                            <input type="text" name="description" value="@t.Description" maxlength="200" class="form-control w-auto flex-grow-1" placeholder="Description (optional)" aria-label="Description" autocomplete="off" />
+                            <textarea name="description" maxlength="200" rows="2" class="form-control w-auto flex-grow-1" placeholder="Description, also the AI hint: what the event is and what a photo of it shows" aria-label="Description">@t.Description</textarea>
                             <select name="groupId" class="form-select w-auto" aria-label="Group">
                                 @foreach (var option in Model.Groups)
                                 {
@@ -132,7 +136,7 @@
                     <input type="hidden" name="groupId" value="@group.Id" />
                     <input type="text" name="name" maxlength="60" class="form-control w-auto flex-grow-1" placeholder="New event type name" aria-label="New event type name" autocomplete="off" />
                     <input type="text" name="code" maxlength="30" class="form-control w-auto" placeholder="Code, e.g. TollGate" aria-label="Code" autocomplete="off" />
-                    <input type="text" name="description" maxlength="200" class="form-control w-auto flex-grow-1" placeholder="Description (optional)" aria-label="Description" autocomplete="off" />
+                    <textarea name="description" maxlength="200" rows="2" class="form-control w-auto flex-grow-1" placeholder="Description (AI hint)" aria-label="Description"></textarea>
                     <div class="form-check mb-0">
                         <input type="checkbox" class="form-check-input" name="isMoment" value="true" id="new-moment-@group.Id" />
                         <label class="form-check-label" for="new-moment-@group.Id">Moment</label>
