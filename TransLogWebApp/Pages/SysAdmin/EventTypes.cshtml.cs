@@ -25,7 +25,7 @@ public class EventTypesModel(AppDbContext db) : PageModel
 
     public List<GroupRow> Groups { get; private set; } = [];
 
-    public List<Company> Companies { get; private set; } = [];
+    public List<TransLogWebApp.Data.Company> Companies { get; private set; } = [];
 
     /// <summary>The global distance cut-off in metres, shown as the hint on types that have none of their own.</summary>
     public int GlobalCutoff { get; private set; }
