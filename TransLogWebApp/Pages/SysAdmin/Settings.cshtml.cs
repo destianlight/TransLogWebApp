@@ -2,6 +2,8 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
+using TransLogWebApp.Places;
 using TransLogWebApp.Ai;
 using TransLogWebApp.Data;
 
@@ -11,7 +13,7 @@ namespace TransLogWebApp.Pages.SysAdmin;
 /// Settings that apply to all of TransLog. Only TransLog (system admin) sees them. A setting that has its own part on this
 /// page (HasOwnScreen) is shown there with its own checks; every other setting shows in the plain "Other settings" section.
 /// </summary>
-public class SettingsModel(AppDbContext db, ExchangeRates rates) : PageModel
+public class SettingsModel(AppDbContext db, ExchangeRates rates, AddressOptionsStore addressStore, IDataProtectionProvider protection) : PageModel
 {
     public const int MaxValue = 1000;
 
@@ -37,6 +39,11 @@ public class SettingsModel(AppDbContext db, ExchangeRates rates) : PageModel
     public string? RateFound { get; private set; }
 
     public bool RateFoundOk { get; private set; }
+
+    public string GeoUrl { get; private set; } = "https://trans-log-geo.duckdns.org";
+    public bool GeoKeyConfigured { get; private set; }
+    public bool GeoapifyKeyConfigured { get; private set; }
+    public bool Nominatim { get; private set; } = true;
 
     public async Task OnGetAsync() => await LoadAsync();
 
@@ -99,6 +106,32 @@ public class SettingsModel(AppDbContext db, ExchangeRates rates) : PageModel
         return RedirectToPage();
     }
 
+    public async Task<IActionResult> OnPostSaveAddressAsync(string? geoUrl, string? geoKey, string? geoapifyKey, bool nominatim, bool clearGeoKey, bool clearGeoapifyKey)
+    {
+        var url = (geoUrl ?? "").Trim().TrimEnd('/');
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp))
+        { TempData["Error"] = "Enter a valid http:// or https:// TransLog Geo base URL."; return RedirectToPage(); }
+        var protector = protection.CreateProtector("TransLog.AddressSettings.v1");
+        var oldGeo = await db.GetSettingAsync("Address.GeoKey");
+        var oldGeoapify = await db.GetSettingAsync("Address.GeoapifyKey");
+        var encryptedGeo = clearGeoKey ? "" : !string.IsNullOrWhiteSpace(geoKey) ? protector.Protect(geoKey.Trim()) : oldGeo ?? "";
+        var encryptedGeoapify = clearGeoapifyKey ? "" : !string.IsNullOrWhiteSpace(geoapifyKey) ? protector.Protect(geoapifyKey.Trim()) : oldGeoapify ?? "";
+        await db.SetSettingAsync("Address.GeoUrl", url, "Base URL for the TransLog Geo service.");
+        await db.SetSettingAsync("Address.GeoKey", encryptedGeo, "Encrypted TransLog Geo API key.");
+        await db.SetSettingAsync("Address.GeoapifyKey", encryptedGeoapify, "Encrypted Geoapify API key.");
+        await db.SetSettingAsync("Address.Nominatim", nominatim ? "true" : "false", "Use OpenStreetMap Nominatim as a fallback.");
+        await db.SaveChangesAsync();
+        var current = addressStore.CurrentValue;
+        current.GeoUrl = url; current.Nominatim = nominatim;
+        current.GeoKey = UnprotectOrEmpty(protector, encryptedGeo); current.GeoapifyKey = UnprotectOrEmpty(protector, encryptedGeoapify);
+        addressStore.Update(current);
+        TempData["Message"] = "Address service settings saved. Changes apply immediately.";
+        return RedirectToPage();
+    }
+
+    private static string UnprotectOrEmpty(IDataProtector protector, string value)
+    { try { return string.IsNullOrWhiteSpace(value) ? "" : protector.Unprotect(value); } catch { return ""; } }
+
     public async Task<IActionResult> OnPostSaveGenericAsync(string? key, string? value)
     {
         var cleanValue = (value ?? "").Trim();
@@ -135,5 +168,14 @@ public class SettingsModel(AppDbContext db, ExchangeRates rates) : PageModel
             .Select(s => (DateTime?)s.UpdatedAt).FirstOrDefaultAsync();
 
         Generic = await db.SystemSettings.AsNoTracking().Where(s => !s.HasOwnScreen).OrderBy(s => s.Key).ToListAsync();
+        var geoUrl = await db.GetSettingAsync("Address.GeoUrl");
+        GeoUrl = string.IsNullOrWhiteSpace(geoUrl) ? addressStore.CurrentValue.GeoUrl : geoUrl;
+        var protector = protection.CreateProtector("TransLog.AddressSettings.v1");
+        var geoKey = await db.GetSettingAsync("Address.GeoKey");
+        var geoapifyKey = await db.GetSettingAsync("Address.GeoapifyKey");
+        GeoKeyConfigured = !string.IsNullOrWhiteSpace(UnprotectOrEmpty(protector, geoKey ?? ""));
+        GeoapifyKeyConfigured = !string.IsNullOrWhiteSpace(UnprotectOrEmpty(protector, geoapifyKey ?? ""));
+        var nominatim = await db.GetSettingAsync("Address.Nominatim");
+        Nominatim = !string.Equals(nominatim, "false", StringComparison.OrdinalIgnoreCase);
     }
 }

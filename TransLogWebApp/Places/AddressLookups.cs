@@ -7,8 +7,7 @@ using TransLogWebApp.Data;
 namespace TransLogWebApp.Places;
 
 /// <summary>
-/// Part 9g: settings under "Address" in appsettings.json. The keys are never in the repository: Deploy writes them into
-/// appsettings.Production.json from the GitHub secrets GEO_API_KEY and GEOAPIFY_KEY.
+/// Part 9g: settings loaded from System Settings. Secrets are encrypted in the database.
 /// </summary>
 public sealed class AddressOptions
 {
@@ -19,7 +18,7 @@ public sealed class AddressOptions
     /// <summary>TransLog's own Geo service.</summary>
     public string GeoUrl { get; set; } = "https://trans-log-geo.duckdns.org";
 
-    /// <summary>Sent as X-Api-Key; the same value as GEO_API_KEY on the Geo service. Empty = Geo is skipped.</summary>
+    /// <summary>Sent as X-Api-Key. Empty = Geo is skipped.</summary>
     public string GeoKey { get; set; } = "";
 
     /// <summary>The free OpenStreetMap service (at most 1 call a second, used only when Geo has no answer).</summary>
@@ -39,6 +38,16 @@ public sealed class AddressOptions
 
     /// <summary>A saved address older than this is not used (a new one is looked up and saved).</summary>
     public int KeepDays { get; set; } = 183;
+}
+
+
+/// <summary>Live address configuration. Database-backed values are loaded at startup and updated immediately by SysAdmin.</summary>
+public sealed class AddressOptionsStore(IOptions<AddressOptions> initial)
+{
+    private AddressOptions current = Copy(initial.Value);
+    public AddressOptions CurrentValue => Copy(Volatile.Read(ref current));
+    public void Update(AddressOptions value) => Volatile.Write(ref current, Copy(value));
+    private static AddressOptions Copy(AddressOptions x) => new() { GeoUrl=x.GeoUrl, GeoKey=x.GeoKey, Nominatim=x.Nominatim, GeoapifyKey=x.GeoapifyKey, TimeoutSeconds=x.TimeoutSeconds, SkipAfterFailure=x.SkipAfterFailure, SameWithinMetres=x.SameWithinMetres, KeepDays=x.KeepDays };
 }
 
 /// <summary>Part 9g: how a lookup ended.</summary>
@@ -142,7 +151,7 @@ public static class AddressText
 }
 
 /// <summary>Part 9g: TransLog's own Geo service: GET /reverse?lat=&amp;lon= with X-Api-Key.</summary>
-public sealed class GeoAddressLookup(IHttpClientFactory http, IOptionsMonitor<AddressOptions> options) : IAddressLookup
+public sealed class GeoAddressLookup(IHttpClientFactory http, AddressOptionsStore options) : IAddressLookup
 {
     public AddressSource Source => AddressSource.Geo;
 
@@ -174,7 +183,7 @@ public sealed class GeoAddressLookup(IHttpClientFactory http, IOptionsMonitor<Ad
 /// Part 9g: the free OpenStreetMap service. Its rules: at most 1 call a second, a User-Agent that names the app,
 /// and the credit line. Only asked when Geo has no answer, so it stays far below that.
 /// </summary>
-public sealed class NominatimLookup(IHttpClientFactory http, IOptionsMonitor<AddressOptions> options) : IAddressLookup
+public sealed class NominatimLookup(IHttpClientFactory http, AddressOptionsStore options) : IAddressLookup
 {
     public const string Url = "https://nominatim.openstreetmap.org/reverse";
 
@@ -233,7 +242,7 @@ public sealed class NominatimLookup(IHttpClientFactory http, IOptionsMonitor<Add
 }
 
 /// <summary>Part 9g: Geoapify (needs a key; its free plan wants "Powered by Geoapify" next to the address).</summary>
-public sealed class GeoapifyLookup(IHttpClientFactory http, IOptionsMonitor<AddressOptions> options) : IAddressLookup
+public sealed class GeoapifyLookup(IHttpClientFactory http, AddressOptionsStore options) : IAddressLookup
 {
     public const string Url = "https://api.geoapify.com/v1/geocode/reverse";
 

@@ -45,3 +45,20 @@ public sealed class KnownPlace
     public bool Approximate { get; set; }
     public DateTime FoundAt { get; set; }
 }
+
+
+/// <summary>Audit trail for automatic and manually tested address lookups.</summary>
+public sealed class AddressLookupLog
+{
+    public long Id { get; set; }
+    public DateTime At { get; set; }
+    public long? GpsFixId { get; set; }
+    public int? CompanyId { get; set; }
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
+    public AddressOutcome Outcome { get; set; }
+    [MaxLength(300)] public string Address { get; set; } = "";
+    [MaxLength(600)] public string Trail { get; set; } = "";
+    public int Ms { get; set; }
+    public int Attempt { get; set; }
+}

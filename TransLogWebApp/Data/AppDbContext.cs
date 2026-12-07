@@ -36,6 +36,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<KnownPlace> KnownPlaces => Set<KnownPlace>();
 
+    public DbSet<AddressLookupLog> AddressLookupLogs => Set<AddressLookupLog>();
+
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     public DbSet<EventGroup> EventGroups => Set<EventGroup>();
@@ -191,6 +193,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             a.Property(x => x.Address).HasMaxLength(300);
             a.Property(x => x.LastError).HasMaxLength(600);
             a.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        });
+        b.Entity<AddressLookupLog>(l =>
+        {
+            l.Property(x => x.Address).HasMaxLength(300);
+            l.Property(x => x.Trail).HasMaxLength(600);
+            l.HasIndex(x => x.At);
+            l.HasIndex(x => x.GpsFixId);
         });
         b.Entity<KnownPlace>(p =>
         {

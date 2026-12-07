@@ -76,6 +76,35 @@
             </form>
         </div>
 
+
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-1">Address resolution</h2>
+            <p class="small text-body-secondary mb-3">These settings control GPS address lookups for media. API keys are encrypted in the database and never displayed after saving. Leave a key blank to keep the current value.</p>
+            <form method="post" asp-page-handler="SaveAddress">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="geoUrl">TransLog Geo service URL</label>
+                    <input id="geoUrl" name="geoUrl" value="@Model.GeoUrl" class="form-control" maxlength="500" required />
+                    <div class="form-text">Base URL only, for example https://trans-log-geo.duckdns.org. TransLog adds /reverse and /nearby.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="geoKey">TransLog Geo API key</label>
+                    <input id="geoKey" name="geoKey" type="password" class="form-control" autocomplete="new-password" placeholder="@(Model.GeoKeyConfigured ? "Configured — enter a new key to replace" : "Not configured")" />
+                    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="clearGeoKey" name="clearGeoKey" value="true" /><label class="form-check-label" for="clearGeoKey">Remove saved key</label></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="geoapifyKey">Geoapify API key</label>
+                    <input id="geoapifyKey" name="geoapifyKey" type="password" class="form-control" autocomplete="new-password" placeholder="@(Model.GeoapifyKeyConfigured ? "Configured — enter a new key to replace" : "Not configured")" />
+                    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="clearGeoapifyKey" name="clearGeoapifyKey" value="true" /><label class="form-check-label" for="clearGeoapifyKey">Remove saved key</label></div>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="nominatim" name="nominatim" value="true" checked="@Model.Nominatim" />
+                    <label class="form-check-label" for="nominatim">Enable OpenStreetMap Nominatim fallback</label>
+                    <div class="form-text">Free service, limited to one request per second.</div>
+                </div>
+                <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Save address settings</button>
+            </form>
+        </div>
+
         @if (Model.Generic.Count > 0)
         {
             <div class="tl-card mb-4">

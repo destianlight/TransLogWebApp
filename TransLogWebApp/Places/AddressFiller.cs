@@ -10,6 +10,22 @@ public sealed class AddressFiller(AppDbContext db, AddressResolver resolver)
     public const int MaxTries = 5;
     private static readonly TimeSpan[] RetryWaits = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(30), TimeSpan.FromHours(2), TimeSpan.FromHours(12)];
 
+    public async Task<int> RetryAllAsync(CancellationToken ct = default)
+    {
+        var rows = await db.GpsFixAddresses
+            .Where(a => a.Status == GpsAddressStatus.Failed || a.Tries >= MaxTries)
+            .ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            row.Status = GpsAddressStatus.Pending;
+            row.Tries = 0;
+            row.NextAttemptAt = null;
+            row.LastError = null;
+        }
+        await db.SaveChangesAsync(ct);
+        return rows.Count;
+    }
+
     public async Task<int> FillAsync(int max, CancellationToken ct)
     {
         if (!resolver.AnyOn) return 0;
@@ -53,6 +69,15 @@ public sealed class AddressFiller(AppDbContext db, AddressResolver resolver)
             existing.NextAttemptAt = result.Status == LookupStatus.Failed && tries < MaxTries
                 ? at + RetryWaits[Math.Clamp(tries - 1, 0, RetryWaits.Length - 1)] : null;
             await db.SaveChangesAsync(ct);
+            if (result.Outcome is AddressOutcome outcome)
+            {
+                var audit = new AddressLookupLog { At = at, GpsFixId = fix.Id, CompanyId = fix.CompanyId, Latitude = (decimal)fix.Lat, Longitude = (decimal)fix.Lng, Outcome = outcome, Address = result.Address, Trail = result.Trail, Ms = result.Ms, Attempt = tries };
+                db.AddressLookupLogs.Add(audit);
+                await db.SaveChangesAsync(ct);
+                // Keep a rolling history of the newest 1,000 attempts, as in the original SysAdmin tool.
+                if (audit.Id % 100 == 0)
+                    await db.AddressLookupLogs.Where(x => x.Id < db.AddressLookupLogs.OrderByDescending(y => y.Id).Skip(999).Select(y => y.Id).FirstOrDefault()).ExecuteDeleteAsync(ct);
+            }
             done++;
         }
         return done;

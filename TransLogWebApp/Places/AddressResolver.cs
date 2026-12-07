@@ -34,7 +34,7 @@ public sealed record ResolvedAddress(LookupStatus Status, string Address = "", A
 /// Part 9g: finds the address of a point. First a saved address within 50 m and under 6 months old (no call);
 /// else TransLog Geo, then Nominatim, then Geoapify; the first address found is saved for the next point nearby.
 /// </summary>
-public class AddressResolver(AppDbContext db, IEnumerable<IAddressLookup> lookups, IOptionsMonitor<AddressOptions> options, AddressSkipper skipper)
+public class AddressResolver(AppDbContext db, IEnumerable<IAddressLookup> lookups, AddressOptionsStore options, AddressSkipper skipper)
 {
     public IReadOnlyList<IAddressLookup> Lookups { get; } = lookups.ToList();
 
