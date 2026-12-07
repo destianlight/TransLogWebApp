@@ -44,7 +44,7 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
         if (client is null)
             return Fail(AiFailure.Provider, problem ?? "No AI client.");
 
-        var image = new AiImage(photo, AiClient.PhotoMime(photo));
+        var image = new AiImage(photo, DeepSeekClient.PhotoMime(photo));
         var docTypes = await AiPromptText.ActiveDocTypesAsync(db);
 
         // ---- Call 1: the router ----
