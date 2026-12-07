@@ -6,7 +6,10 @@ namespace TransLogWebApp.Ai;
 /// <summary>One field of a document type: where it is saved (slot) and the short help the AI gets (hint).</summary>
 public record DocField(string Name, string Slot, string? Hint, bool Required);
 
-/// <summary>A document type definition, read from its json text.</summary>
+/// <summary>
+/// A document type definition, read from its json text. Rules (optional) are the type's own instructions for the
+/// extractor, one per line (for example "Litres is diesel or petrol only, never AdBlue").
+/// </summary>
 public record DocTypeDefinition(
     string Key,
     string Name,
@@ -19,7 +22,8 @@ public record DocTypeDefinition(
     bool UseLines,
     string? LinesNote,
     List<string> LineCategories,
-    List<string> Categories);
+    List<string> Categories,
+    string? Rules = null);
 
 /// <summary>
 /// Part 7a2: reads and checks a document type's json Definition. Only what the code needs is checked; any other
@@ -169,7 +173,7 @@ public static partial class DocTypeDefinitions
                 return null;
 
             return new DocTypeDefinition(key!, name!, group, Str(root, "eventHint"), Str(root, "useWhen"), place, date,
-                fields, useLines, linesNote, lineCategories, StrList(root, "categories"));
+                fields, useLines, linesNote, lineCategories, StrList(root, "categories"), ReadRules(root));
         }
     }
 
@@ -182,6 +186,21 @@ public static partial class DocTypeDefinitions
             WriteIndented = true,
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         });
+    }
+
+    /// <summary>"rules": one text, or a list of texts. Returned as text, one "- rule" line each (or the text as typed).</summary>
+    private static string? ReadRules(JsonElement root)
+    {
+        if (!root.TryGetProperty("rules", out var v))
+            return null;
+        if (v.ValueKind == JsonValueKind.String)
+            return Str(root, "rules");
+        if (v.ValueKind == JsonValueKind.Array)
+        {
+            var list = StrList(root, "rules");
+            return list.Count == 0 ? null : string.Join("\n", list.Select(r => "- " + r));
+        }
+        return null;
     }
 
     private static string? Str(JsonElement el, string name)
