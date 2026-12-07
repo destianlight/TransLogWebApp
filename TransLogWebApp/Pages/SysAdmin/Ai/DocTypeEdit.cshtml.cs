@@ -37,7 +37,7 @@ public class DocTypeEditModel(AppDbContext db) : PageModel
 
     public List<HistoryRow> History { get; private set; } = [];
 
-    /// <summary>This type as the AI gets it in {{DocTypes}}.</summary>
+    /// <summary>This type as the extractor gets it in {{DocType}}.</summary>
     public string AiText { get; private set; } = "";
 
     public async Task<IActionResult> OnGetAsync()
@@ -189,7 +189,7 @@ public class DocTypeEditModel(AppDbContext db) : PageModel
         }
 
         if (DocTypeDefinitions.Parse(Definition, out _) is not null)
-            AiText = AiPromptText.DocTypesText([new DocumentType { Definition = Definition! }]);
+            AiText = AiPromptText.DocTypeText(new DocumentType { Definition = Definition! });
     }
 
     private const string StarterDefinition = """
