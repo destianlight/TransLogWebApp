@@ -6,21 +6,39 @@ using TransLogWebApp.Data;
 namespace TransLogWebApp.Ai;
 
 /// <summary>
-/// Part 7a2: everything about turning a stored prompt into the text the AI gets. The placeholders are filled in by
-/// code; the answer format (json shape) per prompt key is fixed HERE and added after the prompt text, so a prompt
-/// pasted on the page can never break the code that reads the answer.
+/// Everything about turning a stored prompt into the text the AI gets. The placeholders are filled in by code; the
+/// answer format (json shape) per prompt key is fixed HERE and added after the prompt text, so a prompt pasted on the
+/// page can never break the code that reads the answer.
+///
+/// A photo goes through two prompts: the router (media.classify: what kind of photo is it) and then ONE extractor
+/// chosen by the router's answer (media.extract.document, media.extract.reading or media.extract.scene). The extractor
+/// also gives the event hints, because it sees the photo, the scene and the extracted fields together.
 /// </summary>
 public static partial class AiPromptText
 {
-    public const string MediaPhoto = "media.photo";
+    /// <summary>The router: looks at the photo only and says document (with its type), reading, scene or other.</summary>
+    public const string MediaClassify = "media.classify";
+
+    /// <summary>The extractor for a document photo; gets only the one document type the router found.</summary>
+    public const string MediaDocument = "media.extract.document";
+
+    /// <summary>The extractor for a gauge or display photo.</summary>
+    public const string MediaReading = "media.extract.reading";
+
+    /// <summary>The extractor for any other photo (also used when the router cannot tell).</summary>
+    public const string MediaScene = "media.extract.scene";
+
     public const string NoteText = "note.text";
 
     /// <summary>The placeholders the code fills in, with what they hold (shown on the prompt page).</summary>
     public static readonly (string Name, string Meaning)[] Placeholders =
     [
-        ("DocTypes", "the active document types: key, name, when to use, fields with their hints"),
+        ("DocTypeList", "router: the active document types, one line each: key and when to use it"),
+        ("DocType", "extractor: the one document type the router found: its fields with hints, lines, categories and its own rules"),
+        ("Router", "extractor: the router's answer (kind, docType, confidence) as json"),
+        ("RouterConfidence", "extractor: the router's confidence, 0 to 1"),
         ("EventTypes", "the event types for the company: code, Span/Moment and description"),
-        ("Checks", "the company's active yes/no photo checks, each with its id and what it applies to"),
+        ("Checks", "the company's active yes/no photo checks that fit this photo, each with its id and what it applies to"),
         ("DriverHint", "the quick pick the driver tapped, if any"),
         ("Caption", "the driver's caption on a photo, or the text of a text note"),
         ("CapturedAt", "when the item was captured (South African time)"),
@@ -31,17 +49,43 @@ public static partial class AiPromptText
     /// <summary>The answer shape per prompt key. A key without one gets no format (for later keys).</summary>
     private static readonly Dictionary<string, string> AnswerFormats = new(StringComparer.Ordinal)
     {
-        [MediaPhoto] = """
+        [MediaClassify] = """
+            { "kind": "document|reading|scene|other", "docType": "FuelSlip", "confidence": 0.9 }
+            """,
+        [MediaDocument] = """
             {
-              "kind": "document|reading|scene|other",
               "summary": "one line",
               "documents": [ { "docType": "FuelSlip", "fields": { "Amount": 2345.60 }, "lines": [ { "description": "", "code": "", "qty": 0, "unit": "", "unitPrice": 0, "discount": 0, "vat": 0, "lineTotal": 0, "category": "", "note": "" } ], "extra": { }, "confidence": 0.9, "flags": [] } ],
-              "readings": [ { "type": "odometer|trip|engineHours|hubometer|fuelGauge", "value": 0, "unit": "km|h|%", "rawText": "", "confidence": 0.9, "note": "" } ],
               "scene": { "description": "", "visible": [], "state": [], "textSeen": [] },
               "checks": [ { "checkId": 14, "answer": "yes|no|unclear" } ],
               "eventHints": [ { "type": "Refuel", "confidence": 0.9 } ],
               "eventTime": "2026-12-06T14:51",
               "eventPlace": "",
+              "confidence": 0.9,
+              "flags": []
+            }
+            """,
+        [MediaReading] = """
+            {
+              "summary": "one line",
+              "readings": [ { "type": "odometer|trip|engineHours|hubometer|fuelGauge", "value": 0, "unit": "km|h|%", "rawText": "", "confidence": 0.9, "note": "" } ],
+              "scene": { "description": "", "visible": [], "state": [], "textSeen": [] },
+              "checks": [ { "checkId": 14, "answer": "yes|no|unclear" } ],
+              "eventHints": [ { "type": "Stop", "confidence": 0.5 } ],
+              "eventTime": null,
+              "eventPlace": null,
+              "confidence": 0.9,
+              "flags": []
+            }
+            """,
+        [MediaScene] = """
+            {
+              "summary": "one line",
+              "scene": { "description": "", "visible": [], "state": [], "textSeen": [] },
+              "checks": [ { "checkId": 14, "answer": "yes|no|unclear" } ],
+              "eventHints": [ { "type": "Refuel", "confidence": 0.9 } ],
+              "eventTime": null,
+              "eventPlace": null,
               "confidence": 0.9,
               "flags": []
             }
@@ -88,8 +132,8 @@ public static partial class AiPromptText
 
     // ---- The lists ----
 
-    /// <summary>{{DocTypes}}: each active type in short form. Slots are never sent; they are for the code only.</summary>
-    public static string DocTypesText(IEnumerable<DocumentType> types)
+    /// <summary>{{DocTypeList}} (router): one line per active type, "- FuelSlip: when to use it". Fields are never sent here.</summary>
+    public static string DocTypeListText(IEnumerable<DocumentType> types)
     {
         var sb = new StringBuilder();
         foreach (var t in types)
@@ -97,27 +141,57 @@ public static partial class AiPromptText
             var def = DocTypeDefinitions.Parse(t.Definition, out _);
             if (def is null)
                 continue;
-            sb.Append("- ").Append(def.Key).Append(" (").Append(def.Name).Append(')');
-            if (def.UseWhen is not null)
-                sb.Append(". Use when: ").Append(def.UseWhen);
+            sb.Append("- ").Append(def.Key).Append(": ").AppendLine(def.UseWhen ?? def.Name);
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>{{DocType}} (extractor): the one type the router found, with fields, lines, categories and its own rules.</summary>
+    public static string DocTypeText(DocumentType type)
+    {
+        var def = DocTypeDefinitions.Parse(type.Definition, out _);
+        return def is null ? "" : DocTypeText(def);
+    }
+
+    public static string DocTypeText(DocTypeDefinition def)
+    {
+        var sb = new StringBuilder();
+        sb.Append("DOCUMENT TYPE: ").Append(def.Key).Append(" (").Append(def.Name).AppendLine(")");
+        sb.AppendLine("Fields (extract if printed, leave out if not; \"needed\" = look for it first):");
+        foreach (var f in def.Fields)
+        {
+            sb.Append("  ").Append(f.Name);
+            if (f.Hint is not null)
+                sb.Append(": ").Append(f.Hint);
+            if (f.Required)
+                sb.Append(" (needed)");
             sb.AppendLine();
-            sb.Append("  Fields: ").AppendLine(string.Join("; ", def.Fields.Select(f =>
-                f.Name + (f.Hint is null ? "" : ": " + f.Hint) + (f.Required ? " (needed)" : ""))));
-            if (def.Categories.Count > 0)
-                sb.Append("  Category, one of: ").AppendLine(string.Join(", ", def.Categories));
-            if (def.UseLines)
-            {
-                sb.Append("  Lines: yes");
-                if (def.LineCategories.Count > 0)
-                    sb.Append(", line category one of: ").Append(string.Join(", ", def.LineCategories));
-                if (def.LinesNote is not null)
-                    sb.Append(". ").Append(def.LinesNote);
-                sb.AppendLine();
-            }
-            else
-            {
-                sb.AppendLine("  Lines: none");
-            }
+        }
+        if (def.Categories.Count > 0)
+            sb.Append("Category, one of: ").AppendLine(string.Join(", ", def.Categories));
+        if (def.UseLines)
+        {
+            sb.Append("Lines: one line per product or item");
+            if (def.LineCategories.Count > 0)
+                sb.Append("; line category one of: ").Append(string.Join(", ", def.LineCategories));
+            if (def.LinesNote is not null)
+                sb.Append(". ").Append(def.LinesNote);
+            sb.AppendLine();
+        }
+        else
+        {
+            sb.AppendLine("Lines: none");
+        }
+        if (def.EventHint is not null)
+            sb.Append("Usual event for this document: ").Append(def.EventHint).AppendLine(" (a hint only; the photo wins if it shows otherwise).");
+        if (def.Date is not null)
+            sb.Append("eventTime comes from the field ").Append(def.Date).AppendLine(".");
+        if (def.Place is not null)
+            sb.Append("eventPlace comes from the field ").Append(def.Place).AppendLine(".");
+        if (def.Rules is not null)
+        {
+            sb.AppendLine("Rules for this document type:");
+            sb.AppendLine(def.Rules);
         }
         return sb.ToString().TrimEnd();
     }
@@ -138,6 +212,17 @@ public static partial class AiPromptText
         }
         return sb.ToString().TrimEnd();
     }
+
+    /// <summary>
+    /// The checks that fit one photo. A check for a document type fits only that type. A check for an event type fits
+    /// when its code is in eventCodes (null = every event type, used for readings and scenes). A check for neither fits
+    /// every photo.
+    /// </summary>
+    public static List<CompanyCheck> ChecksFor(IEnumerable<CompanyCheck> all, string? docTypeKey, IReadOnlyCollection<string>? eventCodes) =>
+        all.Where(c =>
+            c.DocumentType is not null ? docTypeKey is not null && c.DocumentType.Key == docTypeKey
+            : c.EventType is not null ? eventCodes is null || eventCodes.Contains(c.EventType.Code)
+            : true).ToList();
 
     /// <summary>{{Checks}}: "- 14 | Fuel Slip | Is an open diesel tank visible?". The AI answers by the id.</summary>
     public static string ChecksText(IEnumerable<CompanyCheck> checks)
