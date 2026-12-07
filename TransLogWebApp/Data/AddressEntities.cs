@@ -8,6 +8,17 @@ public enum AddressSource { None = 0, Geo = 1, Nominatim = 2, Geoapify = 3 }
 /// <summary>Result of trying to resolve a GPS fix.</summary>
 public enum GpsAddressStatus { Pending = 0, Found = 1, NothingHere = 2, Failed = 3 }
 
+/// <summary>How a GPS address was obtained. Numeric values are permanent.</summary>
+public enum AddressOutcome
+{
+    SavedReused = 1,
+    Geo = 2,
+    Nominatim = 3,
+    Geoapify = 4,
+    NothingHere = 5,
+    Failed = 6,
+}
+
 /// <summary>Derived address information for an immutable GPS fact. One row per GPS fix.</summary>
 public sealed class GpsFixAddress
 {
