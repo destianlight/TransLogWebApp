@@ -142,7 +142,10 @@ public class PromptEditModel(AppDbContext db) : PageModel
         {
             var values = new Dictionary<string, string?>
             {
-                ["DocTypes"] = AiPromptText.DocTypesText(await AiPromptText.ActiveDocTypesAsync(db)),
+                ["DocTypeList"] = AiPromptText.DocTypeListText(await AiPromptText.ActiveDocTypesAsync(db)),
+                ["DocType"] = "[the document type the router found: its fields, lines and rules]",
+                ["Router"] = "[the router's answer]",
+                ["RouterConfidence"] = "[the router's confidence]",
                 ["EventTypes"] = AiPromptText.EventTypesText(await AiPromptText.EventTypesForAsync(db, null)),
                 ["Checks"] = "[the company's active checks]",
                 ["DriverHint"] = "[the driver's quick pick]",
