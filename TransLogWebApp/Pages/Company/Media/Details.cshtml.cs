@@ -22,6 +22,12 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
     {
         /// <summary>GPS upgrade: metres, from the GPS log.</summary>
         public double? AltitudeAccuracy { get; init; }
+
+        /// <summary>Resolved address for the driver's capture GPS fix, when available.</summary>
+        public string? CaptureAddress { get; init; }
+
+        /// <summary>Resolved address for the photo's original EXIF GPS fix, when available.</summary>
+        public string? ExifAddress { get; init; }
     }
 
     /// <summary>GPS upgrade: Owner and Admin may delete an item for good (temporary, to be replaced later).</summary>
@@ -58,9 +64,25 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
                 Lat = fix.Lat, Lng = fix.Lng, Accuracy = fix.Accuracy, Altitude = fix.Altitude, AltitudeAccuracy = fix.AltitudeAccuracy,
                 Heading = fix.Heading, Speed = fix.Speed, GpsAt = fix.RecordedAt,
             };
+
+            var captureAddress = await db.GpsFixAddresses.AsNoTracking()
+                .Where(a => a.GpsFixId == fixId && a.Status == GpsAddressStatus.Found)
+                .Select(a => a.Address)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(captureAddress))
+                item = item with { CaptureAddress = captureAddress };
         }
         if (item.ExifGpsFixId is long exifId && await db.GpsFixes.AsNoTracking().FirstOrDefaultAsync(g => g.Id == exifId) is { } exifFix)
+        {
             item = item with { ExifLat = exifFix.Lat, ExifLng = exifFix.Lng };
+
+            var exifAddress = await db.GpsFixAddresses.AsNoTracking()
+                .Where(a => a.GpsFixId == exifId && a.Status == GpsAddressStatus.Found)
+                .Select(a => a.Address)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(exifAddress))
+                item = item with { ExifAddress = exifAddress };
+        }
         Item = item;
 
         // Next and previous in the same order as the list (newest first).
