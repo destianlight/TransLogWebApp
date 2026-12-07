@@ -165,6 +165,18 @@ builder.Services.AddScoped<TransLogWebApp.Ai.CompanyChecks>();
 builder.Services.AddScoped<TransLogWebApp.Ai.PhotoAnalyser>();
 builder.Services.AddHostedService<TransLogWebApp.Ai.RateUpdater>();
 
+// Keeps TransLog Geo awake. Uses Address:GeoUrl from settings.
+builder.Services.Configure<TransLogWebApp.Places.AddressOptions>(
+    builder.Configuration.GetSection(TransLogWebApp.Places.AddressOptions.Section));
+builder.Services.AddHttpClient(TransLogWebApp.Places.AddressOptions.HttpName, c =>
+{
+    c.Timeout = Timeout.InfiniteTimeSpan;
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("TransLog/1.0 (+https://trans-log.duckdns.org)");
+});
+builder.Services.AddHostedService<TransLogWebApp.Places.GeoPingWorker>();
+
+
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
