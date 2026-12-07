@@ -38,6 +38,12 @@ public sealed class AddressOptions
 
     /// <summary>A saved address older than this is not used (a new one is looked up and saved).</summary>
     public int KeepDays { get; set; } = 183;
+
+    /// **Summary:** Seconds after this app starts before the first TransLog Geo ping.
+    public int PingAfterSeconds { get; set; } = 20;
+
+    /// **Summary:**Minutes between TransLog Geo pings.
+    public int PingIntervalMinutes { get; set; } = 5;
 }
 
 
