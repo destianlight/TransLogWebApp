@@ -13,8 +13,8 @@
         </div>
         <p class="text-body-secondary mb-4">
             The kinds of document the AI reads from a photo. Each type is one json definition (fields, where each is saved,
-            a short hint for the AI). Active types go to the AI with every photo (as {{DocTypes}}). Nothing is deleted:
-            switch a type off and the AI no longer gets it.
+            a short hint for the AI, optional rules). Active types are listed for the router ({{DocTypeList}}); the extractor
+            gets only the one type the router found ({{DocType}}). Nothing is deleted: switch a type off and the AI no longer gets it.
         </p>
 
         @if (TempData["Message"] is string message)
