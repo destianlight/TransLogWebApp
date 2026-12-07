@@ -32,6 +32,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<GpsFix> GpsFixes => Set<GpsFix>();
 
+    public DbSet<GpsFixAddress> GpsFixAddresses => Set<GpsFixAddress>();
+
+    public DbSet<KnownPlace> KnownPlaces => Set<KnownPlace>();
+
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     public DbSet<EventGroup> EventGroups => Set<EventGroup>();
@@ -177,6 +181,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             g.HasIndex(x => x.MediaId);
             // A fix re-sent by a device is stored once.
             g.HasIndex(x => new { x.DriverId, x.ClientFixId }).IsUnique().HasFilter("[ClientFixId] IS NOT NULL");
+        });
+
+        // Address resolution is derived data; GPS facts remain immutable. KnownPlaces is platform-wide.
+        b.Entity<GpsFixAddress>(a =>
+        {
+            a.HasKey(x => x.GpsFixId);
+            a.HasOne(x => x.GpsFix).WithOne().HasForeignKey<GpsFixAddress>(x => x.GpsFixId).OnDelete(DeleteBehavior.Cascade);
+            a.Property(x => x.Address).HasMaxLength(300);
+            a.Property(x => x.LastError).HasMaxLength(600);
+            a.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        });
+        b.Entity<KnownPlace>(p =>
+        {
+            p.Property(x => x.Address).HasMaxLength(300).IsRequired();
+            p.Property(x => x.Latitude).HasPrecision(9, 6);
+            p.Property(x => x.Longitude).HasPrecision(9, 6);
+            p.HasIndex(x => new { x.Latitude, x.Longitude, x.FoundAt });
         });
 
         // Part 6d: quick picks, one list per company and media kind.

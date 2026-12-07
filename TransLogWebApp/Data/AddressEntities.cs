@@ -1,0 +1,36 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace TransLogWebApp.Data;
+
+/// <summary>Which reverse-geocoding service supplied an address. Numeric values are permanent.</summary>
+public enum AddressSource { None = 0, Geo = 1, Nominatim = 2, Geoapify = 3 }
+
+/// <summary>Result of trying to resolve a GPS fix.</summary>
+public enum GpsAddressStatus { Pending = 0, Found = 1, NothingHere = 2, Failed = 3 }
+
+/// <summary>Derived address information for an immutable GPS fact. One row per GPS fix.</summary>
+public sealed class GpsFixAddress
+{
+    public long GpsFixId { get; set; }
+    public GpsFix? GpsFix { get; set; }
+    public GpsAddressStatus Status { get; set; } = GpsAddressStatus.Pending;
+    [MaxLength(300)] public string? Address { get; set; }
+    public AddressSource Source { get; set; }
+    public bool Approximate { get; set; }
+    public int Tries { get; set; }
+    public DateTime? LastAttemptAt { get; set; }
+    public DateTime? NextAttemptAt { get; set; }
+    [MaxLength(600)] public string? LastError { get; set; }
+}
+
+/// <summary>Platform-wide reverse-geocode cache. Contains no driver or company information.</summary>
+public sealed class KnownPlace
+{
+    public int Id { get; set; }
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
+    [MaxLength(300)] public string Address { get; set; } = "";
+    public AddressSource Source { get; set; }
+    public bool Approximate { get; set; }
+    public DateTime FoundAt { get; set; }
+}

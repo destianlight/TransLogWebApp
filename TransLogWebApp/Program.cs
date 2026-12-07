@@ -22,6 +22,21 @@ CultureInfo.CurrentUICulture = culture;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHttpClient();
+
+// Reverse geocoding for media GPS only. Order: shared cache, TransLog Geo, Nominatim, Geoapify.
+builder.Services.Configure<TransLogWebApp.Places.AddressOptions>(builder.Configuration.GetSection(TransLogWebApp.Places.AddressOptions.Section));
+builder.Services.AddHttpClient(TransLogWebApp.Places.AddressOptions.HttpName, c =>
+{
+    c.Timeout = Timeout.InfiniteTimeSpan; // each provider has its own timeout
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("TransLog/1.0 (+https://trans-log.duckdns.org)");
+});
+builder.Services.AddSingleton<TransLogWebApp.Places.IAddressLookup, TransLogWebApp.Places.GeoAddressLookup>();
+builder.Services.AddSingleton<TransLogWebApp.Places.IAddressLookup, TransLogWebApp.Places.NominatimLookup>();
+builder.Services.AddSingleton<TransLogWebApp.Places.IAddressLookup, TransLogWebApp.Places.GeoapifyLookup>();
+builder.Services.AddSingleton<TransLogWebApp.Places.AddressSkipper>();
+builder.Services.AddScoped<TransLogWebApp.Places.AddressResolver>();
+builder.Services.AddScoped<TransLogWebApp.Places.AddressFiller>();
+builder.Services.AddHostedService<TransLogWebApp.Places.AddressWorker>();
 // Part 7a1: AI. Test button (short), AI calls (long: a photo can take a while), exchange rate.
 builder.Services.AddHttpClient(TransLogWebApp.Ai.AiProviders.HttpName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient(TransLogWebApp.Ai.AiClientFactory.HttpName, c => c.Timeout = TimeSpan.FromSeconds(180));
