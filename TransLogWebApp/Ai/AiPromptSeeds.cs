@@ -4,15 +4,26 @@ using TransLogWebApp.Data;
 namespace TransLogWebApp.Ai;
 
 /// <summary>
-/// Part 7a2: the starting prompts (media.photo, note.text) and the 7 first-release document types, added at start-up
-/// only when missing (by key). A change made by a system admin is never undone. Texts as agreed in the Project doc
-/// "TransLog AI Prompts" (6 Dec 2026).
+/// The starting prompts (the router media.classify, the extractors media.extract.document / .reading / .scene, and
+/// note.text) and the 7 first-release document types, added at start-up only when missing (by key). A change made by a
+/// system admin is never undone. The old single prompt media.photo is switched off ONCE, when the router is first added.
 /// </summary>
 public static class AiPromptSeeds
 {
+    /// <summary>Prompts that the router and extractors replace.</summary>
+    private static readonly string[] RetiredKeys = ["media.photo"];
+
     public static async Task RunAsync(AppDbContext db, ILogger logger)
     {
         var now = DateTime.UtcNow;
+
+        // First run of this version: the router does not exist yet, so the old prompts are switched off (never deleted:
+        // AI calls already logged point at them).
+        if (!await db.AiPrompts.AnyAsync(p => p.Key == AiPromptText.MediaClassify))
+        {
+            foreach (var old in await db.AiPrompts.Where(p => RetiredKeys.Contains(p.Key) && p.IsActive).ToListAsync())
+                old.IsActive = false;
+        }
 
         foreach (var (key, text) in Prompts)
         {
@@ -60,70 +71,134 @@ public static class AiPromptSeeds
 
     private static readonly (string Key, string Text)[] Prompts =
     [
-        (AiPromptText.MediaPhoto, """
-            You analyse ONE photo sent by a truck driver in South Africa for a fleet company.
-            The driver only takes photos and drives. He does not explain anything. Your job is to work out
-            what the photo shows and pull out everything useful, so the office does not have to.
-            Write all summaries and descriptions in English.
+        (AiPromptText.MediaClassify, """
+            You are classifying ONE photo sent by a truck driver in South Africa. Look at the photo and answer with one json object only.
 
-            STEP 1 – Decide the kind of photo:
-            - document: a slip, receipt, invoice, delivery note, waybill, weighbridge ticket, toll slip,
-              licence disc, permit or any other paper or printed document.
-            - reading: a number on a display or gauge (odometer, trip meter, fuel gauge, hubometer, engine hours).
-            - scene: anything else (truck, trailer, open fuel tank, load, damage, road, queue, workshop,
-              restaurant, accident, border post …).
-            - other: you cannot tell. Treat it like a scene and describe what you see.
-            A photo can show more than one thing (e.g. a fuel slip held in front of an open tank).
-            Fill in every part that applies.
+            If the photo shows a printed document (slip, receipt, ticket, note, disc, permit, letter), set kind to "document"
+            and set docType to the key of the best match from this list (use the key exactly):
+            {{DocTypeList}}
 
-            STEP 2 – Documents:
-            - Up to 3 documents per photo. Choose the document type from the list below. If none fits, use Other.
-            - Read every field you can find. Leave a field out if it is not on the document. Never guess a value.
-            - South African formats: money like "R 1 234,50" or "1234.50" → 1234.50. Dates like 27/11/2026 are
+            If the photo shows a number on a display or gauge (odometer, trip meter, fuel gauge, hubometer, engine hours),
+            set kind to "reading".
+
+            If the photo shows anything else (truck, trailer, tank, load, damage, road, queue, workshop, accident,
+            border post), set kind to "scene".
+
+            If you cannot tell, set kind to "other".
+
+            Rules:
+            - If a document is held in front of something else (for example a fuel slip over an open tank), classify by the DOCUMENT.
+            - If it is clearly a document but none of the types fits, use the type for other documents if the list has one.
+              Do not force a type.
+            - confidence is a number from 0 to 1.
+            - No explanation. One json object only.
+            """),
+        (AiPromptText.MediaDocument, """
+            You are analysing ONE photo from a South African truck driver for a fleet office.
+            The driver only takes photos and drives; he explains nothing. Write all summaries and descriptions in English.
+
+            A router has already looked at the photo and said:
+            {{Router}}
+
+            {{DocType}}
+
+            Do these in order:
+            1. Extract the fields of this document type.
+            2. Extract the lines, if the type uses lines (one line per product or item).
+            3. Describe the scene around the document (for example: is it held over an open tank or filler neck?).
+            4. Answer the company checks below.
+            5. Event hints: which event type from the list below fits, with a confidence from 0 to 1. Use, in this order:
+               (a) the photo and the scene, (b) the extracted fields, (c) the place from GPS, (d) the driver's hint.
+               Never use the driver's hint alone if the photo contradicts it.
+            6. eventTime and eventPlace: from the document, as the document type says above.
+            7. flags: a short note for anything the office should look at
+               (for example "registration on slip differs", "totals do not add up", "slip partly unreadable").
+
+            Rules:
+            - Accuracy over completeness. An empty field is better than a wrong one. Never guess a value.
+            - South African formats: money like "R 1 234,50" or "1234.50" becomes 1234.50. Dates like 27/11/2026 are
               day/month/year. Return dates as yyyy-MM-ddTHH:mm (no time zone) and numbers as plain numbers.
-            - Read the items as lines (one line per product or item). One product = one line.
-            - Anything readable that fits no field: put it in "extra" as short key/value pairs.
             - Never return full card numbers. Payment method only (cash, card, fuel card, account).
-
-            STEP 3 – Readings:
-            - One reading per value shown. Give the value as a number, the unit, the text exactly as shown,
-              and your confidence. If part of the display is hidden or blurred, say so in the note.
-            - A number written on a document (e.g. ODO on a fuel slip) is a document field, NOT a reading.
-            - Warning lights belong in the scene description, not in readings.
-
-            STEP 4 – Scene (always fill in, also for documents and readings, about the surroundings):
-            - What is visible, the state of things (tank open, cap off, tyre flat, load covered, damage),
-              and any text seen (signs, brand names, station names, registration numbers).
-
-            STEP 5 – Company checks:
-            - Answer ONLY the checks below whose "applies to" fits this photo (its document type or the event
-              it most likely belongs to). Answer yes, no or unclear. Leave the others out.
-            - Answer what the photo actually shows. If you cannot see it clearly, answer unclear.
-
-            STEP 6 – Event hints:
-            - Suggest which event type(s) from the list below this photo most likely belongs to, with a
-              confidence from 0 to 1. A fuel slip almost always means Refuel; a signed delivery note means
-              Offload. Use the place, the time, the driver's hint and the photo together.
-            - eventTime: the date and time shown on the item (e.g. slip time), if any.
-            - eventPlace: the place shown on the item (station, supplier, customer, site), if any.
-            - The driver's hint and caption are only hints. If the photo clearly shows something else,
-              go with the photo.
-
-            Flags: add a short flag for anything the office should look at
-            (e.g. "registration on slip differs", "totals do not add up", "slip partly unreadable").
-
-            Be accurate rather than complete. An empty field is better than a wrong one.
-
-            DOCUMENT TYPES:
-            {{DocTypes}}
+            - Anything readable that fits no field goes in "extra" as short key/value pairs.
+            - Calculate a value only if the rules of the document type above allow it, and then add a flag.
 
             EVENT TYPES:
             {{EventTypes}}
 
-            COMPANY CHECKS:
+            COMPANY CHECKS (answer yes, no or unclear; leave out a check that does not apply to this photo):
             {{Checks}}
 
-            CONTEXT (hints only):
+            CONTEXT (hints only; the photo wins if it disagrees):
+            Driver hint: {{DriverHint}}
+            Caption: {{Caption}}
+            Captured at: {{CapturedAt}}
+            Place (from GPS): {{Place}}
+            Vehicle: {{Vehicle}}
+            """),
+        (AiPromptText.MediaReading, """
+            You are analysing ONE photo of a gauge or display from a South African truck driver for a fleet office.
+            The driver only takes photos and drives; he explains nothing. Write all summaries and descriptions in English.
+
+            A router has already looked at the photo and said:
+            {{Router}}
+
+            Do these in order:
+            1. readings: one reading per value shown. Give type (odometer, trip, engineHours, hubometer or fuelGauge),
+               the value as a number, the unit, the text exactly as shown, and your confidence. If part of the display is
+               hidden or blurred, say so in the note.
+            2. Describe the scene around the display: warning lights, dashboard, anything that stands out.
+               Warning lights belong in the scene state, not in readings.
+            3. Answer the company checks below.
+            4. Event hints: which event type from the list below fits, with a confidence from 0 to 1. A reading alone
+               often says little: use a low confidence, or suggest nothing, when the photo does not show more.
+            5. flags: a short note for anything the office should look at.
+
+            Rules:
+            - Accuracy over completeness. Never guess a digit you cannot see.
+            - Leave eventTime and eventPlace out unless the photo shows them.
+
+            EVENT TYPES:
+            {{EventTypes}}
+
+            COMPANY CHECKS (answer yes, no or unclear; leave out a check that does not apply to this photo):
+            {{Checks}}
+
+            CONTEXT (hints only; the photo wins if it disagrees):
+            Driver hint: {{DriverHint}}
+            Caption: {{Caption}}
+            Captured at: {{CapturedAt}}
+            Place (from GPS): {{Place}}
+            Vehicle: {{Vehicle}}
+            """),
+        (AiPromptText.MediaScene, """
+            You are analysing ONE photo from a South African truck driver for a fleet office.
+            The driver only takes photos and drives; he explains nothing. Write all summaries and descriptions in English.
+
+            A router has already looked at the photo and said:
+            {{Router}}
+
+            Do these in order:
+            1. Describe the scene: what is visible (truck, trailer, tank, load, people, buildings), the state of things
+               (tank open, cap off, tyre flat, load covered, damage, queue, smoke) and any text seen (signs, brand names,
+               station names, registration numbers).
+            2. Answer the company checks below.
+            3. Event hints: which event type from the list below fits, with a confidence from 0 to 1. Use, in this order:
+               (a) the photo and the scene, (b) the place from GPS, (c) the driver's hint.
+               Never use the driver's hint alone if the photo contradicts it. A truck on a road with nothing else to
+               see is Unknown or Stop with a low confidence.
+            4. flags: a short note for anything the office should look at.
+
+            Rules:
+            - Accuracy over completeness. Describe what you see, do not guess what you cannot see.
+            - Leave eventTime and eventPlace out unless the photo shows them (for example a sign with the place name).
+
+            EVENT TYPES:
+            {{EventTypes}}
+
+            COMPANY CHECKS (answer yes, no or unclear; leave out a check that does not apply to this photo):
+            {{Checks}}
+
+            CONTEXT (hints only; the photo wins if it disagrees):
             Driver hint: {{DriverHint}}
             Caption: {{Caption}}
             Captured at: {{CapturedAt}}
@@ -181,6 +256,15 @@ public static class AiPromptSeeds
             { "name": "SlipAt", "slot": "Date1", "hint": "Date and time on the slip" }
           ],
           "lines": { "use": true, "categories": ["Diesel", "Petrol", "AdBlue", "Other"] },
+          "rules": [
+            "Product is Diesel, Petrol or Other. No grade and no 10ppm.",
+            "Litres is diesel or petrol only, never AdBlue. AdBlue and shop items are their own lines (category AdBlue or Other, AdBlue qty in L).",
+            "If the slip lists only one fuel line, return one line.",
+            "PricePerL may be calculated as Amount divided by Litres ONLY if it is not printed; then add the flag 'PricePerL calculated, not printed'.",
+            "Vat may be calculated as Amount minus (Amount divided by 1.15) ONLY if it is not printed; then add the flag 'VAT calculated, not printed'.",
+            "Never calculate Litres, Amount, OdoOnSlip or SlipNo.",
+            "If the slip is held over an open tank or filler neck, say so in the scene state."
+          ],
           "checks": ["Litres x PricePerL close to the fuel line total", "Line totals add up to Amount"],
           "duplicate": ["SlipNo", "SlipAt", "Amount"]
         }
