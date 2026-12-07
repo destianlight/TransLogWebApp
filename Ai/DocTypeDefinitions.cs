@@ -1,0 +1,227 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace TransLogWebApp.Ai;
+
+/// <summary>One field of a document type: where it is saved (slot) and the short help the AI gets (hint).</summary>
+public record DocField(string Name, string Slot, string? Hint, bool Required);
+
+/// <summary>
+/// A document type definition, read from its json text. Rules (optional) are the type's own instructions for the
+/// extractor, one per line (for example "Litres is diesel or petrol only, never AdBlue").
+/// </summary>
+public record DocTypeDefinition(
+    string Key,
+    string Name,
+    string? Group,
+    string? EventHint,
+    string? UseWhen,
+    string? Place,
+    string? Date,
+    List<DocField> Fields,
+    bool UseLines,
+    string? LinesNote,
+    List<string> LineCategories,
+    List<string> Categories,
+    string? Rules = null);
+
+/// <summary>
+/// Part 7a2: reads and checks a document type's json Definition. Only what the code needs is checked; any other
+/// property is allowed and kept as typed (checks, duplicate, notes ...), so a definition designed with another AI can
+/// carry more than today's code uses.
+/// </summary>
+public static partial class DocTypeDefinitions
+{
+    /// <summary>The slots on the Document table (see "TL Event Sourcing Data Model"): name prefix and how many.</summary>
+    public static readonly (string Prefix, int Count, string SqlType)[] SlotKinds =
+    [
+        ("Money", 6, "money, 2 decimals"),
+        ("Num", 8, "number, 3 decimals"),
+        ("Text", 12, "text up to 200"),
+        ("Note", 3, "text up to 1000"),
+        ("Date", 4, "date and time"),
+        ("Bool", 4, "yes / no"),
+    ];
+
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9]*$")]
+    private static partial Regex NamePattern();
+
+    public static bool IsSlot(string slot)
+    {
+        foreach (var (prefix, count, _) in SlotKinds)
+        {
+            if (slot.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(slot.AsSpan(prefix.Length), out var n) && n >= 1 && n <= count &&
+                slot == prefix + n)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>All slot names in order, for the help text on the page.</summary>
+    public static string SlotList() =>
+        string.Join(", ", SlotKinds.Select(k => $"{k.Prefix}1–{k.Prefix}{k.Count} ({k.SqlType})"));
+
+    /// <summary>Reads the json. Returns null with the problems when it cannot be used.</summary>
+    public static DocTypeDefinition? Parse(string? json, out List<string> errors)
+    {
+        errors = [];
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            errors.Add("The definition is empty.");
+            return null;
+        }
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException ex)
+        {
+            errors.Add($"Not valid json: {ex.Message}");
+            return null;
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add("The definition must be one json object { ... }.");
+                return null;
+            }
+
+            var key = Str(root, "key");
+            var name = Str(root, "name");
+            if (key is null || !NamePattern().IsMatch(key) || key.Length > TransLogWebApp.Data.DocumentType.MaxKey)
+                errors.Add($"\"key\" is needed: letters and digits only, starting with a letter, at most {TransLogWebApp.Data.DocumentType.MaxKey} characters (e.g. \"FuelSlip\").");
+            if (name is null || name.Length > TransLogWebApp.Data.DocumentType.MaxName)
+                errors.Add($"\"name\" is needed, at most {TransLogWebApp.Data.DocumentType.MaxName} characters.");
+
+            var group = Str(root, "group");
+            if (group is { Length: > TransLogWebApp.Data.DocumentType.MaxGroup })
+                errors.Add($"\"group\" can be at most {TransLogWebApp.Data.DocumentType.MaxGroup} characters.");
+
+            var fields = new List<DocField>();
+            if (!root.TryGetProperty("fields", out var fieldsEl) || fieldsEl.ValueKind != JsonValueKind.Array || fieldsEl.GetArrayLength() == 0)
+            {
+                errors.Add("\"fields\" is needed: a list with at least one field { \"name\", \"slot\", \"hint\" }.");
+            }
+            else
+            {
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var slots = new HashSet<string>(StringComparer.Ordinal);
+                var i = 0;
+                foreach (var f in fieldsEl.EnumerateArray())
+                {
+                    i++;
+                    if (f.ValueKind != JsonValueKind.Object)
+                    {
+                        errors.Add($"Field {i} is not an object.");
+                        continue;
+                    }
+                    var fName = Str(f, "name");
+                    var slot = Str(f, "slot");
+                    var label = fName ?? $"field {i}";
+                    if (fName is null || !NamePattern().IsMatch(fName))
+                        errors.Add($"Field {i}: \"name\" is needed, letters and digits only (e.g. \"Amount\").");
+                    else if (!names.Add(fName))
+                        errors.Add($"Field name {fName} is used twice.");
+                    if (slot is null || !IsSlot(slot))
+                        errors.Add($"{label}: \"slot\" must be one of {SlotList()}.");
+                    else if (!slots.Add(slot))
+                        errors.Add($"{label}: slot {slot} is already used by another field.");
+                    var req = f.TryGetProperty("req", out var r) ? r.ValueKind == JsonValueKind.True
+                        : f.TryGetProperty("required", out var r2) && r2.ValueKind == JsonValueKind.True;
+                    fields.Add(new DocField(fName ?? "", slot ?? "", Str(f, "hint") ?? Str(f, "aiHint"), req));
+                }
+            }
+
+            var fieldNames = fields.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var place = Str(root, "place");
+            if (place is not null && !fieldNames.Contains(place))
+                errors.Add($"\"place\" names {place}, which is not one of the fields.");
+            var date = Str(root, "date");
+            if (date is not null && !fieldNames.Contains(date))
+                errors.Add($"\"date\" names {date}, which is not one of the fields.");
+            else if (date is not null && !fields.First(f => string.Equals(f.Name, date, StringComparison.OrdinalIgnoreCase)).Slot.StartsWith("Date", StringComparison.Ordinal))
+                errors.Add($"\"date\" names {date}, which is not saved in a Date slot.");
+
+            var useLines = false;
+            string? linesNote = null;
+            var lineCategories = new List<string>();
+            if (root.TryGetProperty("lines", out var linesEl))
+            {
+                if (linesEl.ValueKind == JsonValueKind.Object)
+                {
+                    useLines = linesEl.TryGetProperty("use", out var u) && u.ValueKind == JsonValueKind.True;
+                    linesNote = Str(linesEl, "note");
+                    lineCategories = StrList(linesEl, "categories");
+                }
+                else if (linesEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    useLines = linesEl.ValueKind == JsonValueKind.True;
+                }
+                else
+                {
+                    errors.Add("\"lines\" must be { \"use\": true } or { \"use\": false }.");
+                }
+            }
+
+            if (errors.Count > 0)
+                return null;
+
+            return new DocTypeDefinition(key!, name!, group, Str(root, "eventHint"), Str(root, "useWhen"), place, date,
+                fields, useLines, linesNote, lineCategories, StrList(root, "categories"), ReadRules(root));
+        }
+    }
+
+    /// <summary>The definition laid out neatly (2 spaces), for the starting types and the "Tidy" button.</summary>
+    public static string Pretty(string json)
+    {
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        });
+    }
+
+    /// <summary>"rules": one text, or a list of texts. Returned as text, one "- rule" line each (or the text as typed).</summary>
+    private static string? ReadRules(JsonElement root)
+    {
+        if (!root.TryGetProperty("rules", out var v))
+            return null;
+        if (v.ValueKind == JsonValueKind.String)
+            return Str(root, "rules");
+        if (v.ValueKind == JsonValueKind.Array)
+        {
+            var list = StrList(root, "rules");
+            return list.Count == 0 ? null : string.Join("\n", list.Select(r => "- " + r));
+        }
+        return null;
+    }
+
+    private static string? Str(JsonElement el, string name)
+    {
+        if (!el.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String)
+            return null;
+        var s = v.GetString()?.Trim();
+        return string.IsNullOrEmpty(s) ? null : s;
+    }
+
+    private static List<string> StrList(JsonElement el, string name)
+    {
+        var list = new List<string>();
+        if (el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in v.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                    list.Add(item.GetString()!.Trim());
+            }
+        }
+        return list;
+    }
+}
