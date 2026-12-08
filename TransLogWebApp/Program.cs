@@ -22,6 +22,24 @@ CultureInfo.CurrentUICulture = culture;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHttpClient();
+
+// Reverse geocoding for media GPS only. Order: shared cache, TransLog Geo, Nominatim, Geoapify.
+builder.Services.Configure<TransLogWebApp.Places.AddressOptions>(builder.Configuration.GetSection(TransLogWebApp.Places.AddressOptions.Section));
+builder.Services.AddSingleton<TransLogWebApp.Places.AddressOptionsStore>();
+builder.Services.AddHttpClient(TransLogWebApp.Places.AddressOptions.HttpName, c =>
+{
+    c.Timeout = Timeout.InfiniteTimeSpan; // each provider has its own timeout
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("TransLog/1.0 (+https://trans-log.duckdns.org)");
+});
+builder.Services.AddSingleton<TransLogWebApp.Places.IAddressLookup, TransLogWebApp.Places.GeoAddressLookup>();
+builder.Services.AddSingleton<TransLogWebApp.Places.IAddressLookup, TransLogWebApp.Places.NominatimLookup>();
+builder.Services.AddSingleton<TransLogWebApp.Places.IAddressLookup, TransLogWebApp.Places.GeoapifyLookup>();
+builder.Services.AddSingleton<TransLogWebApp.Places.AddressSkipper>();
+builder.Services.AddScoped<TransLogWebApp.Places.AddressResolver>();
+builder.Services.AddScoped<TransLogWebApp.Places.AddressFiller>();
+builder.Services.AddScoped<TransLogWebApp.Places.GeoNearbyLookup>();
+builder.Services.AddScoped<TransLogWebApp.Places.GeoapifyNearbyLookup>();
+builder.Services.AddHostedService<TransLogWebApp.Places.AddressWorker>();
 // Part 7a1: AI. Test button (short), AI calls (long: a photo can take a while), exchange rate.
 builder.Services.AddHttpClient(TransLogWebApp.Ai.AiProviders.HttpName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient(TransLogWebApp.Ai.AiClientFactory.HttpName, c => c.Timeout = TimeSpan.FromSeconds(180));
@@ -182,6 +200,23 @@ catch (Exception ex)
     app.Logger.LogError(ex, "Startup database step failed.");
     StartupState.Error = ex.ToString();
 }
+
+// Load database-backed address settings after the database has been initialized.
+try
+{
+    using var addressScope = app.Services.CreateScope();
+    var addressDb = addressScope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var store = app.Services.GetRequiredService<TransLogWebApp.Places.AddressOptionsStore>();
+    var protector = app.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>().CreateProtector("TransLog.AddressSettings.v1");
+    var current = store.CurrentValue;
+    var url = await addressDb.GetSettingAsync("Address.GeoUrl"); if (!string.IsNullOrWhiteSpace(url)) current.GeoUrl = url;
+    var geo = await addressDb.GetSettingAsync("Address.GeoKey"); var geoapify = await addressDb.GetSettingAsync("Address.GeoapifyKey");
+    try { current.GeoKey = string.IsNullOrWhiteSpace(geo) ? "" : protector.Unprotect(geo); } catch { current.GeoKey = ""; }
+    try { current.GeoapifyKey = string.IsNullOrWhiteSpace(geoapify) ? "" : protector.Unprotect(geoapify); } catch { current.GeoapifyKey = ""; }
+    var nominatim = await addressDb.GetSettingAsync("Address.Nominatim"); if (nominatim is not null) current.Nominatim = !string.Equals(nominatim, "false", StringComparison.OrdinalIgnoreCase);
+    store.Update(current);
+}
+catch (Exception ex) { app.Logger.LogError(ex, "Could not load database-backed address settings; appsettings defaults remain active."); }
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();

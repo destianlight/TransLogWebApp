@@ -125,6 +125,57 @@ namespace TransLogWebApp.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TransLogWebApp.Data.AddressLookupLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("GpsFixId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Latitude")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Ms")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Trail")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("GpsFixId");
+
+                    b.ToTable("AddressLookupLogs");
+                });
+
             modelBuilder.Entity("TransLogWebApp.Data.AiCall", b =>
                 {
                     b.Property<long>("Id")
@@ -935,6 +986,81 @@ namespace TransLogWebApp.Data.Migrations
                     b.ToTable("GpsFixes");
                 });
 
+            modelBuilder.Entity("TransLogWebApp.Data.GpsFixAddress", b =>
+                {
+                    b.Property<long>("GpsFixId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("Approximate")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Tries")
+                        .HasColumnType("int");
+
+                    b.HasKey("GpsFixId");
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.ToTable("GpsFixAddresses");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.KnownPlace", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("Approximate")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("FoundAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Latitude", "Longitude", "FoundAt");
+
+                    b.ToTable("KnownPlaces");
+                });
+
             modelBuilder.Entity("TransLogWebApp.Data.LoginLog", b =>
                 {
                     b.Property<long>("Id")
@@ -1649,6 +1775,17 @@ namespace TransLogWebApp.Data.Migrations
                     b.Navigation("Driver");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.GpsFixAddress", b =>
+                {
+                    b.HasOne("TransLogWebApp.Data.GpsFix", "GpsFix")
+                        .WithOne()
+                        .HasForeignKey("TransLogWebApp.Data.GpsFixAddress", "GpsFixId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GpsFix");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.Media", b =>

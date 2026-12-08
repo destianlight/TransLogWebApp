@@ -120,6 +120,10 @@
                                 }
                             </td>
                         </tr>
+                        @if (!string.IsNullOrWhiteSpace(m.CaptureAddress))
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Address</th><td>@m.CaptureAddress</td></tr>
+                        }
                         @if (m.Altitude is double alt)
                         {
                             <tr><th class="fw-normal text-body-secondary">Altitude</th><td>@alt.ToString("0", inv) m@(m.AltitudeAccuracy is double altAcc ? $" (± {altAcc.ToString("0", inv)} m)" : "")</td></tr>
@@ -139,6 +143,10 @@
                         @if (m.ExifLat is double elat && m.ExifLng is double elng)
                         {
                             <tr><th class="fw-normal text-body-secondary">Photo's own position</th><td><a href="@DetailsModel.MapUrl(elat, elng)" target="_blank" rel="noopener">@elat.ToString("0.00000", inv), @elng.ToString("0.00000", inv)</a></td></tr>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(m.ExifAddress))
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Photo's own address</th><td>@m.ExifAddress</td></tr>
                         }
                         @if (m.Kind == MediaKind.Photo)
                         {
