@@ -58,6 +58,9 @@ public enum EventLogAction
 
     /// <summary>The item was left alone (it is in an event the office locked).</summary>
     Skip = 7,
+
+    /// <summary>Part 8c: an office correction (confirm, type, times, move an item, unlock).</summary>
+    Office = 8,
 }
 
 /// <summary>

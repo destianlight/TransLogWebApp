@@ -1,10 +1,17 @@
 @page "/company"
 @using TransLogWebApp.Security
+@using Microsoft.EntityFrameworkCore
+@inject TransLogWebApp.Data.AppDbContext Db
 @{
     ViewData["Title"] = User.GetCompanyName();
     ViewData["Area"] = "company";
     var isFleetAdmin = User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin);
     var canManageDrivers = isFleetAdmin || User.IsInRole(Roles.Manager);
+    // Part 8c: events the timeline could not place with confidence.
+    var companyId = User.GetCompanyId();
+    var reviewCount = companyId is int cid
+        ? await Db.Events.AsNoTracking().CountAsync(e => e.CompanyId == cid && e.Status == TransLogWebApp.Data.EventStatus.Review)
+        : 0;
 }
 
 <section class="tl-section">
@@ -13,6 +20,19 @@
         <h1 class="tl-h2 mb-4">Welcome, @User.GetFullName()</h1>
 
         <div class="row g-3">
+            <div class="col-md-4">
+                <a class="tl-card tl-card-link d-block h-100" href="@(reviewCount > 0 ? "/company/timeline?review=true" : "/company/timeline")">
+                    <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg>
+                    <h2 class="h6 mt-2">
+                        Timeline
+                        @if (reviewCount > 0)
+                        {
+                            <span class="badge text-bg-warning ms-1">@reviewCount need review</span>
+                        }
+                    </h2>
+                    <p class="small text-body-secondary mb-0">What each truck did: stops, refuels, loads, with time and distance between them.</p>
+                </a>
+            </div>
             @if (isFleetAdmin)
             {
                 <div class="col-md-4">

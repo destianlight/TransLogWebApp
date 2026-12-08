@@ -1,0 +1,119 @@
+@model TransLogWebApp.Timeline.TimelineEditView
+@using TransLogWebApp.Timeline
+@* Part 8c: the correction panel of one event (office, Owner / Admin / Manager). Every change locks the event. *@
+@{
+    var id = Model.EventId;
+    var groups = Model.Types.GroupBy(t => t.Group?.Name ?? "Other").ToList();
+}
+
+<div class="border rounded p-2 mt-2 small">
+    <p class="text-body-secondary mb-2">
+        Any change here locks the event: the timeline leaves it alone, also when it rebuilds. An open event is closed.
+    </p>
+
+    @if (!Model.Confirmed)
+    {
+        <form method="post" asp-antiforgery="true" action="/company/timeline?handler=Confirm&@Model.ReturnQuery" class="mb-3">
+            <input type="hidden" name="eventId" value="@id" />
+            <button type="submit" class="btn btn-sm btn-primary px-3">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#check-lg"></use></svg> Confirm it is right
+            </button>
+        </form>
+    }
+
+    <form method="post" asp-antiforgery="true" action="/company/timeline?handler=Type&@Model.ReturnQuery" class="row g-2 align-items-end mb-3">
+        <input type="hidden" name="eventId" value="@id" />
+        <div class="col-8 col-md-6">
+            <label class="form-label small mb-1" for="type-@id">Type</label>
+            <select class="form-select form-select-sm" id="type-@id" name="typeId">
+                @foreach (var g in groups)
+                {
+                    <optgroup label="@g.Key">
+                        @foreach (var t in g)
+                        {
+                            <option value="@t.Id" selected="@(t.Id == Model.TypeId)">@t.Name</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </div>
+        <div class="col-4 col-md-3">
+            <button type="submit" class="btn btn-sm btn-outline-primary w-100">Save type</button>
+        </div>
+    </form>
+
+    <form method="post" asp-antiforgery="true" action="/company/timeline?handler=Times&@Model.ReturnQuery" class="row g-2 align-items-end mb-3">
+        <input type="hidden" name="eventId" value="@id" />
+        <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="start-@id">@(Model.IsMoment ? "Time" : "Start")</label>
+            <input type="datetime-local" class="form-control form-control-sm" id="start-@id" name="start" value="@TimelineText.Input(Model.StartAt)" />
+        </div>
+        @if (!Model.IsMoment)
+        {
+            <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="end-@id">End</label>
+                <input type="datetime-local" class="form-control form-control-sm" id="end-@id" name="end" value="@TimelineText.Input(Model.EndAt)" />
+            </div>
+        }
+        <div class="col-12 col-md-3">
+            <button type="submit" class="btn btn-sm btn-outline-primary w-100">Save times</button>
+        </div>
+        <div class="col-12 form-text mt-1">South African time. Leave a box empty when it is not known.</div>
+    </form>
+
+    @if (Model.Items.Count > 0)
+    {
+        <form method="post" asp-antiforgery="true" action="/company/timeline?handler=Move&@Model.ReturnQuery" class="row g-2 align-items-end mb-3">
+            <input type="hidden" name="eventId" value="@id" />
+            <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="item-@id">Move item</label>
+                <select class="form-select form-select-sm" id="item-@id" name="mediaId">
+                    @foreach (var it in Model.Items)
+                    {
+                        <option value="@it.Id">@it.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small mb-1" for="target-@id">To</label>
+                <select class="form-select form-select-sm" id="target-@id" name="targetId"
+                        onchange="this.form.querySelector('.tl-newtype').hidden = this.value !== ''">
+                    @foreach (var t in Model.Targets)
+                    {
+                        <option value="@t.Id">@t.Text</option>
+                    }
+                    <option value="" selected="@(Model.Targets.Count == 0)">A new event…</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-4 tl-newtype" hidden="@(Model.Targets.Count > 0)">
+                <label class="form-label small mb-1" for="newtype-@id">New event's type</label>
+                <select class="form-select form-select-sm" id="newtype-@id" name="newTypeId">
+                    @foreach (var g in groups)
+                    {
+                        <optgroup label="@g.Key">
+                            @foreach (var t in g)
+                            {
+                                <option value="@t.Id" selected="@(t.Id == Model.TypeId)">@t.Name</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm btn-outline-primary w-100">Move</button>
+            </div>
+            <div class="col-12 form-text mt-1">Events of the same truck within 2 days. Its document and readings go with it. An event left empty is removed.</div>
+        </form>
+    }
+
+    @if (Model.IsLocked)
+    {
+        <form method="post" asp-antiforgery="true" action="/company/timeline?handler=Unlock&@Model.ReturnQuery"
+              onsubmit="return confirm('Give this event back to the timeline? Your corrections on it are lost: the timeline places its items again.');">
+            <input type="hidden" name="eventId" value="@id" />
+            <button type="submit" class="btn btn-sm btn-outline-danger px-3">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-counterclockwise"></use></svg> Unlock
+            </button>
+        </form>
+    }
+</div>

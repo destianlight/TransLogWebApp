@@ -1,0 +1,253 @@
+@model TransLogWebApp.Timeline.TimelineBatchView
+@using TransLogWebApp.Data
+@using TransLogWebApp.Timeline
+@* Part 8c: one batch of the timeline feed (office and driver). Loaded with the page, then one more batch each time the
+   bottom comes into view. *@
+@{
+    var b = Model.Batch;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var prevDay = Model.PrevDay;
+}
+
+@for (var i = 0; i < b.Events.Count; i++)
+{
+    var e = b.Events[i];
+    var day = TimelineText.Day(e.FirstAt);
+    if (prevDay != day)
+    {
+        <div class="tl-tday">@TimelineText.DayHeading(day)</div>
+        prevDay = day;
+    }
+    var withDetails = e.Items.Where(x => x.Summary is not null || x.Documents.Count > 0 || x.Readings.Count > 0 || (Model.Office && x.FailedChecks.Count > 0)).ToList();
+    var failed = Model.Office ? e.Items.Sum(x => x.FailedChecks.Count(c => c.Answer == CheckResult.No)) : 0;
+    var docReview = Model.Office ? e.Items.Sum(x => x.Documents.Count(d => d.NeedsReview)) : 0;
+
+    <article class="tl-card tl-ev @TimelineText.GroupClass(e.GroupId) @(Model.Office && e.Status == EventStatus.Review ? "tl-ev-review" : "")" id="ev-@e.Id">
+        <div class="d-flex flex-wrap gap-2 align-items-baseline justify-content-between">
+            <div>
+                <span class="tl-evdot" aria-hidden="true"></span>
+                <span class="fw-semibold">@e.Type</span>
+                <span class="small text-body-secondary">@e.Group</span>
+                @if (e.Status == EventStatus.Open)
+                {
+                    <span class="badge text-bg-success ms-1">Now</span>
+                }
+                @if (Model.Office)
+                {
+                    if (e.Status == EventStatus.Review)
+                    {
+                        <span class="badge text-bg-warning ms-1">Needs review</span>
+                    }
+                    if (e.ConfirmedAt is not null)
+                    {
+                        <span class="badge text-bg-primary ms-1" title="Confirmed by @(e.ConfirmedBy ?? "the office") @(TimelineText.DayTime(e.ConfirmedAt.Value))">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#check-lg"></use></svg> Confirmed
+                        </span>
+                    }
+                    else if (e.IsLocked)
+                    {
+                        <span class="badge text-bg-info ms-1" title="Corrected by the office: the timeline leaves it alone">Corrected</span>
+                    }
+                }
+            </div>
+            <div class="small text-nowrap">
+                @if (e.IsMoment || e.Status == EventStatus.Review)
+                {
+                    <span title="@TimelineText.Source(e.StartSource)">@TimelineText.Time(e.From)</span>
+                }
+                else
+                {
+                    <span title="Start @TimelineText.Source(e.StartSource)">@TimelineText.Time(e.From)</span>
+                    <span> – </span>
+                    @if (e.EndAt is DateTime end)
+                    {
+                        <span title="End @TimelineText.Source(e.EndSource)">@(TimelineText.Day(end) != TimelineText.Day(e.From) ? TimelineText.DayTime(end) : TimelineText.Time(end))</span>
+                        <span class="text-body-secondary"> · @TimelineText.Length(end - e.From)</span>
+                    }
+                    else
+                    {
+                        <span>now</span>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="small text-body-secondary mt-1">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg> @e.Vehicle
+            @if (Model.Office)
+            {
+                <span> · @e.Driver</span>
+            }
+            <span> · </span>
+            @if (e.Place is string place)
+            {
+                <span>@place</span>
+            }
+            else if (e.Lat is null)
+            {
+                <span>No GPS</span>
+            }
+            @if (e.Lat is double lat && e.Lng is double lng)
+            {
+                <a href="@TimelineText.MapUrl(lat, lng)" target="_blank" rel="noopener" class="ms-1" title="Open in Maps"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg>@(e.Place is null ? " Map" : "")</a>
+            }
+        </div>
+
+        @if (Model.Office && e.Status == EventStatus.Review && e.ReviewReason is string reason)
+        {
+            <div class="small text-warning-emphasis mt-1"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg> @reason</div>
+        }
+        @if (failed > 0 || docReview > 0)
+        {
+            <div class="small text-warning-emphasis mt-1">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg>
+                @(failed > 0 ? $"{failed} photo check(s) answered No" : "")@(failed > 0 && docReview > 0 ? " · " : "")@(docReview > 0 ? $"{docReview} document(s) to check" : "")
+            </div>
+        }
+
+        @if (e.Items.Count > 0)
+        {
+            <div class="tl-evitems mt-2">
+                @foreach (var it in e.Items)
+                {
+                    if (it.Kind == MediaKind.Marker)
+                    {
+                        <span class="tl-evmarker" title="@TimelineText.DayTime(it.At)">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#@(it.Marker == MarkerType.Stop ? "stop-fill" : it.Marker == MarkerType.OnMyWay ? "truck-front" : "arrow-repeat")"></use></svg>
+                            @TimelineText.MarkerText(it.Marker, it.Text) <span class="opacity-75">@TimelineText.Time(it.At)</span>
+                        </span>
+                    }
+                    else if (it.HasFile)
+                    {
+                        var href = Model.Office ? $"/company/media/{it.MediaId}" : $"/files/media/{it.MediaId}";
+                        <a class="tl-evthumb" href="@href" title="@TimelineText.DayTime(it.At)@(it.Summary is null ? "" : " · " + it.Summary)">
+                            <img src="/files/media/@it.MediaId@(it.HasThumb ? "?thumb=1" : "")" alt="Photo @TimelineText.Time(it.At)" loading="lazy" />
+                            <span class="tl-evthumb-time">@TimelineText.Time(it.At)</span>
+                        </a>
+                    }
+                }
+            </div>
+        }
+
+        @if (withDetails.Count > 0)
+        {
+            <details class="mt-2 small">
+                <summary class="text-body-secondary">Details (@withDetails.Count)</summary>
+                @foreach (var it in withDetails)
+                {
+                    <div class="border-top pt-2 mt-2">
+                        <div class="text-body-secondary mb-1">
+                            @TimelineText.Time(it.At)
+                            @if (Model.Office)
+                            {
+                                <a href="/company/media/@it.MediaId" class="ms-1">item @it.MediaId</a>
+                                if (it.Method != MatchMethod.Rule)
+                                {
+                                    <span class="badge text-bg-light ms-1" title="@(it.Confidence is double conf ? "Confidence " + conf.ToString("0.00", inv) : "")">@(it.Method == MatchMethod.Ai ? "placed by AI" : "moved by office")</span>
+                                }
+                            }
+                        </div>
+                        @if (it.Summary is string summary)
+                        {
+                            <p class="mb-1">@summary</p>
+                        }
+                        @foreach (var d in it.Documents)
+                        {
+                            <div class="fw-semibold mt-1">@d.TypeName @if (Model.Office && d.NeedsReview) { <span class="badge text-bg-warning">Check this</span> }</div>
+                            @if (d.Fields.Count > 0)
+                            {
+                                <table class="table table-sm small align-middle mb-1">
+                                    <tbody>
+                                        @foreach (var f in d.Fields)
+                                        {
+                                            <tr><th class="fw-normal text-body-secondary">@f.Name</th><td>@f.Value</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            @if (d.Lines.Count > 0)
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm small align-middle mb-1">
+                                        <thead><tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Price</th><th class="text-end">Total</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var l in d.Lines)
+                                            {
+                                                <tr>
+                                                    <td>@l.Description @if (l.Category is string cat) { <span class="text-body-secondary">(@cat)</span> }</td>
+                                                    <td class="text-end text-nowrap">@(l.Qty?.ToString("0.###", inv)) @l.Unit</td>
+                                                    <td class="text-end">@(l.UnitPrice?.ToString("0.00##", inv))</td>
+                                                    <td class="text-end">@(l.LineTotal?.ToString("0.00", inv))</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        }
+                        @if (it.Readings.Count > 0)
+                        {
+                            <div>
+                                @foreach (var r in it.Readings)
+                                {
+                                    <span class="me-3"><span class="text-body-secondary">@r.Type</span> @r.Value</span>
+                                }
+                            </div>
+                        }
+                        @if (Model.Office)
+                        {
+                            foreach (var c in it.FailedChecks)
+                            {
+                                <div><span class="badge @(c.Answer == CheckResult.No ? "text-bg-danger" : "text-bg-secondary")">@c.Answer</span> @c.Question</div>
+                            }
+                        }
+                    </div>
+                }
+            </details>
+        }
+
+        @if (Model.CanEdit)
+        {
+            <div class="mt-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-tl-edit="@(Model.EditUrl)&id=@e.Id">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> Correct
+                </button>
+                <div class="tl-evedit" hidden></div>
+            </div>
+        }
+    </article>
+
+    @if (i < b.Gaps.Count && b.Gaps[i] is FeedGap gap)
+    {
+        <div class="tl-gap small text-body-secondary">
+            <span><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> @TimelineText.Length(gap.Time)</span>
+            @if (gap.Km is double km)
+            {
+                <span><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#speedometer2"></use></svg> @km.ToString(km < 10 ? "0.0" : "0", inv) km <span class="opacity-75">(@gap.KmSource)</span></span>
+                @if (gap.Kmh is double kmh)
+                {
+                    <span>@kmh.ToString("0", inv) km/h average</span>
+                }
+            }
+            else
+            {
+                <span class="opacity-75">no distance</span>
+            }
+        </div>
+    }
+    else if (b.ShowGaps && (i + 1 < b.Events.Count ? b.Events[i + 1].VehicleId != e.VehicleId : false))
+    {
+        <div class="tl-gap tl-gap-other small text-body-secondary">Another vehicle</div>
+    }
+}
+
+@if (b.NextCursor is string cursor)
+{
+    <div class="tl-more text-center my-3" data-tl-more="@Model.MoreUrl&cursor=@cursor&prev=@(prevDay?.ToString("yyyy-MM-dd"))">
+        <button type="button" class="btn btn-sm btn-outline-secondary px-4"><span class="tl-more-text">Load more</span></button>
+    </div>
+}
+else
+{
+    <p class="text-center small text-body-secondary my-4">@(b.Events.Count == 0 && Model.PrevDay is null ? "No events here yet." : "That is the start of this timeline.")</p>
+}

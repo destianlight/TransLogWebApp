@@ -1,0 +1,87 @@
+@page "/company/timeline"
+@model TransLogWebApp.Pages.Company.TimelineModel
+@using TransLogWebApp.Ai
+@{
+    ViewData["Title"] = "Timeline";
+    ViewData["Area"] = "company";
+}
+<link rel="stylesheet" href="/css/timeline.css?v=8c" />
+
+<section class="tl-section">
+    <div class="container" style="max-width: 860px">
+        <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
+            <h1 class="tl-h2 mb-0">Timeline@(Model.Who is string who ? $" · {who}" : "")</h1>
+            @if (Model.ReviewCount > 0 && !Model.Review)
+            {
+                <a class="btn btn-sm btn-outline-warning px-3" href="/company/timeline?review=true">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg> @Model.ReviewCount need review
+                </a>
+            }
+        </div>
+        <p class="text-body-secondary mb-3">
+            What happened, newest at the top, worked out from your drivers' photos and swipes. Pick a truck or a driver to
+            see the time, distance and speed between stops.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <form method="get" class="row g-2 align-items-end mb-3" id="tlFilter">
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
+                <select class="form-select form-select-sm" id="vehicleId" name="vehicleId"
+                        onchange="if (this.value) this.form.driverId.value = ''; this.form.submit()">
+                    <option value="">All</option>
+                    @foreach (var v in Model.Vehicles)
+                    {
+                        <option value="@v.Value" selected="@(v.Value == Model.VehicleId?.ToString())">@v.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="driverId">Driver</label>
+                <select class="form-select form-select-sm" id="driverId" name="driverId"
+                        onchange="if (this.value) this.form.vehicleId.value = ''; this.form.submit()">
+                    <option value="">All</option>
+                    @foreach (var d in Model.Drivers)
+                    {
+                        <option value="@d.Value" selected="@(d.Value == Model.DriverId?.ToString())">@d.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="day">Jump to day</label>
+                <input type="date" class="form-control form-control-sm" id="day" name="day" value="@Model.Day?.ToString("yyyy-MM-dd")"
+                       max="@Sast.Today().ToString("yyyy-MM-dd")" onchange="this.form.submit()" />
+            </div>
+            <div class="col-6 col-md-3 d-flex gap-2 align-items-end">
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="review" name="review" value="true" checked="@Model.Review" onchange="this.form.submit()" />
+                    <label class="form-check-label small" for="review">Review only</label>
+                </div>
+            </div>
+        </form>
+
+        @if (Model.Day is DateOnly jumped)
+        {
+            <div class="d-flex align-items-center gap-2 mb-2 small">
+                <span class="text-body-secondary">From @jumped.ToString("d MMMM yyyy") back.</span>
+                <a class="btn btn-sm btn-outline-secondary px-3" href="/company/timeline?@(Model.VehicleId is int vv ? $"vehicleId={vv}" : Model.DriverId is int dd ? $"driverId={dd}" : "")@(Model.Review ? "&review=true" : "")">Today</a>
+            </div>
+        }
+
+        <div id="tlFeed">
+            <partial name="_TimelineBatch" model="Model.Batch" />
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script src="/js/timeline.js?v=8c"></script>
+}

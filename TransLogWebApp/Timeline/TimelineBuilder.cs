@@ -134,6 +134,16 @@ public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState
         await RebuildFromAsync(vehicleId, DateTime.MinValue, "Rebuild asked for by TransLog.", ct);
     }
 
+    /// <summary>
+    /// Part 8c: after the office unlocks an event, throws away the vehicle's unlocked events from that time on and puts
+    /// their items back in the queue, so the timeline takes them back.
+    /// </summary>
+    public async Task RebuildVehicleFromAsync(int vehicleId, DateTime from, string why, CancellationToken ct)
+    {
+        await LoadAsync(ct);
+        await RebuildFromAsync(vehicleId, from, why, ct);
+    }
+
     private async Task LoadAsync(CancellationToken ct)
     {
         if (_loaded)
@@ -976,7 +986,8 @@ public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState
                 .SetProperty(m => m.TimelineAt, (DateTime?)null), ct);
 
         // The database removes their media links and clears the log's link to them.
-        var removed = ids.Count == 0 ? 0 : await db.Events.Where(e => ids.Contains(e.Id)).ExecuteDeleteAsync(ct);
+        // Part 8c: "&& !IsLocked" again, in case the office locked one of them a moment ago.
+        var removed = ids.Count == 0 ? 0 : await db.Events.Where(e => ids.Contains(e.Id) && !e.IsLocked).ExecuteDeleteAsync(ct);
 
         var companyId = await db.Vehicles.AsNoTracking().Where(v => v.Id == vehicleId).Select(v => v.CompanyId).FirstOrDefaultAsync(ct);
         db.EventLogs.Add(new EventLog
