@@ -25,6 +25,31 @@ public static class AiPromptSeeds
                 old.IsActive = false;
         }
 
+        // Part 8b1: TransLog's own starting versions that were improved later. Replaced only while the active version is
+        // still TransLog's own (never one a system admin wrote), once.
+        foreach (var (key, fromVersion, note) in Upgrades)
+        {
+            var active = await db.AiPrompts.FirstOrDefaultAsync(p => p.Key == key && p.IsActive);
+            if (active is null || active.Version != fromVersion || active.CreatedById is not null)
+                continue;
+            if (await db.AiPrompts.AnyAsync(p => p.Key == key && p.Version > fromVersion))
+                continue;
+            var text = Prompts.First(p => p.Key == key).Text;
+            active.IsActive = false;
+            await db.SaveChangesAsync(); // first, so two versions are never active at once
+            db.AiPrompts.Add(new AiPrompt
+            {
+                Key = key,
+                Version = fromVersion + 1,
+                Text = text.Trim(),
+                Think = active.Think,
+                IsActive = true,
+                Note = note,
+                CreatedAt = now,
+            });
+            await db.SaveChangesAsync();
+        }
+
         foreach (var (key, text) in Prompts)
         {
             if (await db.AiPrompts.AnyAsync(p => p.Key == key))
@@ -88,6 +113,12 @@ public static class AiPromptSeeds
         }
         await db.SaveChangesAsync();
     }
+
+    /// <summary>Part 8b1: prompts whose starting version TransLog improved: key, the version replaced, the note on the new one.</summary>
+    private static readonly (string Key, int FromVersion, string Note)[] Upgrades =
+    [
+        (AiPromptText.EventMatch, 1, "TransLog 8b1: clearer confidence rules (a clear slip with no matching event is a confident \"new\")"),
+    ];
 
     private static readonly (string Key, string Text)[] Prompts =
     [
@@ -281,7 +312,13 @@ public static class AiPromptSeeds
 
             eventType: for "new", always give it. For "attach", give it only when the event is Stop or Unknown and the item
             shows what it really was; otherwise leave it out.
-            confidence: from 0 to 1, how sure you are of the decision.
+            confidence: from 0 to 1, how sure you are of the decision. Be decisive when the facts are clear:
+            - 0.85 or more for "new" when the item clearly shows its activity and its own time or place, and no candidate
+              is at that place and time. Few or unrelated candidates are NOT a reason for a low confidence: they are the
+              reason the answer is "new".
+            - 0.85 or more for "attach" when the activity, place and time all match one candidate.
+            - Below 0.6 only when the item itself is unclear (type, time or place cannot be read), or two candidates
+              fit equally well; then "unsure" is usually the better answer.
             reason: one short line in plain English for the fleet office, for example
             "Engen Harrismith slip at 14:05 matches the Refuel at Harrismith 13:58 to 14:20".
 

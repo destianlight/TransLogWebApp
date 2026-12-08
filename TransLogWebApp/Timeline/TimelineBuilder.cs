@@ -455,10 +455,20 @@ public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState
         var unclear = ai.Unclear;
         var hinted = TypeFor(item.Hint);
         var callId = ai.Result?.AiCallId;
+        var late = unclear.Kind == UnclearKind.LateDocument;
+
+        // A Review event sits where the item belongs on the timeline: a late slip at its own time and place (not where
+        // and when it was photographed), anything else at the item's own time.
+        async Task ReviewAsync(EventType type, string reason)
+        {
+            var reviewItem = late ? item with { At = unclear.DocAt!.Value, Lat = null, Lng = null, Place = item.DocPlace } : item;
+            await NewReviewAsync(type, reviewItem, reason, callId);
+            _placedAt = reviewItem.At;
+        }
 
         if (ai.ReviewReason is not null || ai.Result is not MatchResult r)
         {
-            await NewReviewAsync(hinted ?? _unknown, item, ai.ReviewReason ?? unclear.Why, callId);
+            await ReviewAsync(hinted ?? _unknown, ai.ReviewReason ?? unclear.Why);
             return;
         }
 
@@ -470,11 +480,10 @@ public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState
             var what = r.Decision == MatchDecision.Unsure
                 ? "The AI is unsure."
                 : $"The AI said {r.Decision.ToString().ToLowerInvariant()}, below {_minConfidence:0.00}.";
-            await NewReviewAsync(TypeByCode(r.EventType) ?? hinted ?? _unknown, item, $"{unclear.Why} {what} ({said})", callId);
+            await ReviewAsync(TypeByCode(r.EventType) ?? hinted ?? _unknown, $"{unclear.Why} {what} ({said})");
             return;
         }
 
-        var late = unclear.Kind == UnclearKind.LateDocument;
         var at = late ? unclear.DocAt!.Value : item.At;
 
         if (r.Decision == MatchDecision.Attach)
@@ -483,7 +492,7 @@ public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState
                                                                    !e.IsLocked && e.Status != EventStatus.Review, ct);
             if (target is null)
             {
-                await NewReviewAsync(hinted ?? _unknown, item, $"{unclear.Why} The AI chose event #{r.EventId}, which is no longer there. ({said})", callId);
+                await ReviewAsync(hinted ?? _unknown, $"{unclear.Why} The AI chose event #{r.EventId}, which is no longer there. ({said})");
                 return;
             }
 

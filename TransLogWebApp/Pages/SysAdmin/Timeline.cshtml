@@ -148,7 +148,11 @@
                                 <span class="small text-body-secondary ms-2">#@e.Id · @e.Driver</span>
                             </div>
                             <div class="small">
-                                @if (e.IsMoment)
+                                @if (e.Status == EventStatus.Review)
+                                {
+                                    <span>@Sa(e.FirstAt) <span class="text-body-secondary">(item's own time, for review)</span></span>
+                                }
+                                else if (e.IsMoment)
                                 {
                                     <span>@Sa(e.StartAt)</span>
                                 }

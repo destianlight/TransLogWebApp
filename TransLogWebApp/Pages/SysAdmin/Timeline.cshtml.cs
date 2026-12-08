@@ -179,7 +179,7 @@ public class TimelineModel(AppDbContext db, TimelineBuilder builder, TimelineSta
         DateTime? docAt = media.Kind == "document" && media.Own is DateTime own
             ? DateTime.SpecifyKind(own.AddHours(-2), DateTimeKind.Utc)
             : null;
-        var late = docAt is DateTime d && Math.Abs((d - ev.FirstAt).TotalMinutes) > TimelineBuilder.DocTimeGap.TotalMinutes;
+        var late = docAt is DateTime d && Math.Abs((d - media.CapturedAt).TotalMinutes) > TimelineBuilder.DocTimeGap.TotalMinutes;
 
         var request = new MatchRequest(
             mediaId, companyId, vehicleId,
