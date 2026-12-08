@@ -1,0 +1,84 @@
+@page "/sysadmin/ai/call"
+@model TransLogWebApp.Pages.SysAdmin.Ai.CallModel
+@using TransLogWebApp.Ai
+@{
+    ViewData["Title"] = "AI results";
+    ViewData["Area"] = "sysadmin";
+}
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h1 class="tl-h2 mb-1">AI results</h1>
+                <div class="text-body-secondary small">Media @Model.MediaId · @Model.Analyses.Count analysis result(s) · @Model.Calls.Count AI call(s)</div>
+            </div>
+            <a class="btn btn-outline-secondary btn-sm" href="/sysadmin/ai/queue">Back to AI queue</a>
+        </div>
+
+        @if (Model.Analyses.Count == 0 && Model.Calls.Count == 0)
+        {
+            <div class="alert alert-info">No stored AI results or call records were found for this media item.</div>
+        }
+
+        @foreach (var a in Model.Analyses)
+        {
+            <article class="tl-card mb-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h2 class="h5 mb-0">Analysis #@a.Id · @a.Kind@(a.DocType is string dt ? " · " + dt : "")</h2>
+                    <div class="d-flex gap-2">
+                        @if (a.IsCurrent) { <span class="badge text-bg-success">Current</span> }
+                        else { <span class="badge text-bg-secondary">Historical</span> }
+                        @if (a.NeedsReview) { <span class="badge text-bg-warning">Review</span> }
+                    </div>
+                </div>
+                <div class="small text-body-secondary mb-3">
+                    @Sast.FromUtc(a.CreatedAt).ToString("yyyy-MM-dd HH:mm:ss") · @a.Model · @a.Calls call(s) · @a.InputTokens input (@a.CachedTokens cached) · @a.OutputTokens output
+                    @if (a.CostZar is decimal zar) { <span> · @AiPricing.Rand(zar)</span> }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(a.Summary))
+                {
+                    <p class="mb-2"><strong>Summary:</strong> @a.Summary</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(a.ReviewReasons))
+                {
+                    <p class="small text-warning mb-2"><strong>Review reasons:</strong> @a.ReviewReasons</p>
+                }
+                <h3 class="h6 mt-3">Stored analysis result (JSON)</h3>
+                <pre class="small p-3 bg-body-tertiary rounded" style="white-space:pre-wrap;overflow-wrap:anywhere">@a.ResultJson</pre>
+            </article>
+        }
+
+        @if (Model.Calls.Count > 0)
+        {
+            <h2 class="h5 mb-2">Individual AI calls</h2>
+            @foreach (var c in Model.Calls)
+            {
+                <article class="tl-card mb-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <h3 class="h6 mb-0">Call #@c.Id · @c.PromptKey@(c.PromptVersion is int v ? $" v{v}" : "")</h3>
+                        @if (c.Ok) { <span class="badge text-bg-success">Success</span> }
+                        else { <span class="badge text-bg-danger">Failed</span> }
+                    </div>
+                    <div class="small text-body-secondary mb-3">
+                        @Sast.FromUtc(c.At).ToString("yyyy-MM-dd HH:mm:ss") · @c.Model · @c.InputTokens input (@c.CachedTokens cached) · @c.OutputTokens output · @((c.DurationMs / 1000.0).ToString("0.0")) sec
+                        @if (c.CostZar is decimal callZar) { <span> · @AiPricing.Rand(callZar)</span> }
+                    </div>
+                    <h4 class="h6">AI response</h4>
+                    @if (c.RawAnswer is string raw)
+                    {
+                        <pre class="small p-3 bg-body-tertiary rounded" style="white-space:pre-wrap;overflow-wrap:anywhere">@raw</pre>
+                    }
+                    else
+                    {
+                        <p class="small text-body-secondary">No response was recorded.</p>
+                    }
+                    @if (c.Error is string err)
+                    {
+                        <h4 class="h6 mt-3 text-danger">Error</h4>
+                        <pre class="small p-3 bg-body-tertiary rounded" style="white-space:pre-wrap;overflow-wrap:anywhere">@err</pre>
+                    }
+                </article>
+            }
+        }
+    </div>
+</section>
