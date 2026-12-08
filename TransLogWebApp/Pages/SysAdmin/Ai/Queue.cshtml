@@ -259,7 +259,8 @@
                                 <td>@(a.TopEventHint ?? "-")</td>
                                 <td class="text-nowrap">@a.Calls · @a.InputTokens (@a.CachedTokens) · @a.OutputTokens<div class="text-body-secondary">@a.Prompts</div></td>
                                 <td class="text-nowrap">@(a.CostZar is decimal zar ? AiPricing.Rand(zar) : "–")</td>
-                                <td>
+                                <td class="text-nowrap">
+                                    <a class="btn btn-sm btn-outline-primary mb-1" href="/sysadmin/ai/call?mediaId=@a.MediaId">View AI results</a>
                                     @if (a.IsCurrent)
                                     {
                                         <form method="post" asp-page-handler="RunMediaAgain" onsubmit="return confirm('Analyse media @a.MediaId again? The new result replaces this one (this one is kept as history).');">
