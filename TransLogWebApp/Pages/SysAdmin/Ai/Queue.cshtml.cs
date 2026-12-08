@@ -18,7 +18,7 @@ public class QueueModel(AppDbContext db, AiQueue queue, AiQueueState state) : Pa
 
     public record JobRow(MediaJob Job, string? Company);
 
-    public record DoneRow(MediaAnalysis Analysis, string? Company);
+    public record DoneRow(MediaAnalysis Analysis, string? Company, bool HasDocument);
 
     /// <summary>Photos and cost over a period (only analyses that are counted: every run costs, so all runs count).</summary>
     public record CostLine(string Label, int Photos, decimal Zar)
@@ -87,8 +87,14 @@ public class QueueModel(AppDbContext db, AiQueue queue, AiQueueState state) : Pa
         WaitingJobs = (await jobs.Where(j => j.State == MediaJobState.Waiting || j.State == MediaJobState.Running)
                 .OrderBy(j => j.CapturedAt).ThenBy(j => j.Id).Take(ListSize).ToListAsync())
             .Select(j => new JobRow(j, names.GetValueOrDefault(j.CompanyId))).ToList();
-        Recent = (await db.MediaAnalyses.AsNoTracking().OrderByDescending(a => a.Id).Take(20).ToListAsync())
-            .Select(a => new DoneRow(a, names.GetValueOrDefault(a.CompanyId))).ToList();
+        var recentAnalyses = await db.MediaAnalyses.AsNoTracking()
+            .OrderByDescending(a => a.Id).Take(20).ToListAsync();
+        var recentIds = recentAnalyses.Select(a => a.Id).ToList();
+        var documentAnalysisIds = (await db.Documents.AsNoTracking()
+            .Where(d => recentIds.Contains(d.MediaAnalysisId))
+            .Select(d => d.MediaAnalysisId).Distinct().ToListAsync()).ToHashSet();
+        Recent = recentAnalyses
+            .Select(a => new DoneRow(a, names.GetValueOrDefault(a.CompanyId), documentAnalysisIds.Contains(a.Id))).ToList();
 
         // Costs: the analyses of the last 31 days (and this month), added up here.
         var monthStart = Sast.DayStartUtc(new DateOnly(today.Year, today.Month, 1));

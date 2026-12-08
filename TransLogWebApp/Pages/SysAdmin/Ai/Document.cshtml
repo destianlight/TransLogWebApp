@@ -1,0 +1,109 @@
+@page "/sysadmin/ai/document"
+@model TransLogWebApp.Pages.SysAdmin.Ai.DocumentModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Document view";
+    ViewData["Area"] = "sysadmin";
+    string Money(decimal? value) => value is decimal v ? v.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-ZA")) : "—";
+    string Number(decimal? value) => value is decimal v ? v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "—";
+}
+<section class="tl-section">
+    <div class="container" style="max-width: 1200px">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h1 class="tl-h2 mb-1">Document view</h1>
+                <div class="small text-body-secondary">Media @Model.MediaId · Analysis @Model.AnalysisId</div>
+            </div>
+            <a class="btn btn-outline-secondary btn-sm" href="/sysadmin/ai/call?mediaId=@Model.MediaId">Back to AI results</a>
+        </div>
+
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-5">
+                <div class="tl-card">
+                    <h2 class="h6 mb-3">Original image</h2>
+                    @if (Model.HasImage)
+                    {
+                        <a href="?handler=Image&analysisId=@Model.AnalysisId" target="_blank" rel="noopener">
+                            <img src="?handler=Image&analysisId=@Model.AnalysisId" alt="Original uploaded document" class="img-fluid rounded border" style="width:100%;height:auto;max-height:850px;object-fit:contain;background:var(--bs-tertiary-bg)" />
+                        </a>
+                    }
+                    else
+                    {
+                        <p class="small text-body-secondary mb-0">The original image is not available for this media item.</p>
+                    }
+                </div>
+            </div>
+            <div class="col-lg-7">
+                @foreach (var item in Model.Documents)
+                {
+                    var d = item.Document;
+                    <article class="tl-card mb-4">
+                        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+                            <div>
+                                <h2 class="h5 mb-1">@item.TypeName</h2>
+                                <div class="small text-body-secondary">Document #@d.Id · @d.DocType · Definition v@d.DefinitionVersion</div>
+                            </div>
+                            <span class="badge @(d.Status == ExtractedStatus.Verified ? "text-bg-success" : d.Status == ExtractedStatus.Rejected ? "text-bg-danger" : "text-bg-secondary")">@d.Status</span>
+                        </div>
+
+                        @if (d.NeedsReview)
+                        {
+                            <div class="alert alert-warning py-2 small">Needs review@if (!string.IsNullOrWhiteSpace(d.ReviewReasons)) { <span>: @d.ReviewReasons</span> }</div>
+                        }
+
+                        @if (item.Fields.Count > 0)
+                        {
+                            <h3 class="h6">Document details</h3>
+                            <div class="row g-3 mb-3">
+                                @foreach (var field in item.Fields)
+                                {
+                                    <div class="col-sm-6">
+                                        <div class="small text-body-secondary">@field.Name</div>
+                                        <div class="fw-semibold" style="overflow-wrap:anywhere">@field.Value</div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="small text-body-secondary">No field values were stored, or the matching document-type definition is unavailable.</p>
+                        }
+
+                        @if (d.Lines.Count > 0)
+                        {
+                            <h3 class="h6 mt-3">Line items</h3>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle">
+                                    <thead><tr><th>#</th><th>Description</th><th class="text-end">Qty</th><th>Unit</th><th class="text-end">Unit price</th><th class="text-end">VAT</th><th class="text-end">Total</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var line in d.Lines.OrderBy(l => l.LineNo))
+                                        {
+                                            <tr>
+                                                <td>@line.LineNo</td>
+                                                <td style="min-width:150px;overflow-wrap:anywhere">@line.Description @if (!string.IsNullOrWhiteSpace(line.Code)) { <span class="text-body-secondary">(@line.Code)</span> }</td>
+                                                <td class="text-end text-nowrap">@Number(line.Qty)</td>
+                                                <td>@line.Unit</td>
+                                                <td class="text-end text-nowrap">@Money(line.UnitPrice)</td>
+                                                <td class="text-end text-nowrap">@Money(line.Vat)</td>
+                                                <td class="text-end text-nowrap">@Money(line.LineTotal)</td>
+                                            </tr>
+                                            @if (!string.IsNullOrWhiteSpace(line.Note))
+                                            {
+                                                <tr><td></td><td colspan="6" class="small text-body-secondary">@line.Note</td></tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        @if (d.Confidence is double confidence)
+                        {
+                            <div class="small text-body-secondary mt-2">Extraction confidence: @((confidence * 100).ToString("0.#"))%</div>
+                        }
+                    </article>
+                }
+            </div>
+        </div>
+    </div>
+</section>
