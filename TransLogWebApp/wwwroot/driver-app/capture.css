@@ -134,3 +134,10 @@ body.tl-noscroll { overflow: hidden; }
 .tl-mvideo .tl-mplay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; text-shadow: 0 0 6px #000; }
 .tl-mvideo .tl-mplay .bi { width: 1.6rem; height: 1.6rem; filter: drop-shadow(0 0 3px #000); }
 .tl-mvideo .tl-mlen { position: absolute; right: .25rem; bottom: .2rem; font-size: .7rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, .6); border-radius: .3rem; padding: 0 .25rem; }
+
+/* Part 8d: a Stop or On my way swipe in My media: a small row with a round mark. */
+.tl-mrow-marker { padding: .35rem .6rem; }
+.tl-mrow-marker .tl-mthumb { flex: 0 0 2.25rem; width: 2.25rem; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; }
+.tl-mrow-marker .tl-mthumb .bi { width: 1.1rem; height: 1.1rem; }
+.tl-mmark-stop { background: #B91C1C !important; }
+.tl-mmark-go { background: #15803D !important; }

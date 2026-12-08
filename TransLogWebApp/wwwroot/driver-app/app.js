@@ -65,6 +65,8 @@
             grid.appendChild(tile);
         });
         showWaiting();
+        // Part 8d: the Stop / On my way bar (swipe.js) follows the driver and his vehicle.
+        try { document.dispatchEvent(new CustomEvent('tl:me', { detail: d })); } catch (e) { }
     }
 
     // How many items still wait on this phone (badge on My media).

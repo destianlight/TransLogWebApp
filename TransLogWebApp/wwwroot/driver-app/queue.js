@@ -5,6 +5,8 @@
 //   kind: 'photo' (also when missing: items saved before 6c) | 'text' (no photo or thumb, the note is in text)
 //         | 'voice' (part 6e: audio Blob as the phone recorded it, duration in seconds; no thumb)
 //         | 'video' (part 6f1: video Blob as recorded, thumb, duration; sent in 2 MB pieces first, then the item)
+//         | 'marker' (part 8d: a Stop or On my way swipe on the home screen: marker 'stop' | 'onmyway', no file)
+//   holdUntil (ms, part 8d): not sent before this time (the swipe's Undo time)
 //   state: 'waiting' (not on the server yet) | 'sent' | 'rejected' (the server said no; only Delete helps)
 //   photo (Blob, dropped once sent), thumb (Blob, kept 7 days for the offline list), key (upload key of the driver who took it)
 //   capturedAt (ISO), source, text, gps {lat,lng,accuracy,altitude,altitudeAccuracy,heading,speed,at}, gpsPending, exif {time,lat,lng}
@@ -20,7 +22,7 @@
     var DB_VERSION = 1;
     var KEEP_DAYS = 7;          // sent items stay on the phone (thumbnail only) this long
     var GPS_GRACE_MS = 12000;   // an item still waiting for its position is held back this long
-    var APP_VERSION = 'gpsq1';
+    var APP_VERSION = '8d';
     var CHUNK = 2 * 1024 * 1024;   // part 6f1: a video goes up in pieces of this size
     var GPS_MAX = 5000;     // gps2: most positions kept on the phone while offline (oldest dropped)
     var GPS_BATCH = 200;    // gps2: positions per call
@@ -186,6 +188,7 @@
         f.append('appVersion', APP_VERSION);
         if (r.text) f.append('text', r.text);
         if (r.quickPickId) f.append('quickPickId', r.quickPickId);   // part 6d
+        if (r.marker) f.append('marker', r.marker);                  // part 8d
         var p = r.gps;
         if (p) {
             f.append('lat', p.lat);
@@ -398,6 +401,12 @@
             .sort(function (a, b) { return a.capturedAt < b.capturedAt ? -1 : 1; });
         for (var i = 0; i < list.length; i++) {
             var r = list[i];
+            // Part 8d: a swipe waits out its Undo time.
+            if (r.holdUntil && Date.now() < r.holdUntil) {
+                out.left++;
+                if (!out.heldUntil || r.holdUntil < out.heldUntil) out.heldUntil = r.holdUntil;
+                continue;
+            }
             // Still waiting for its position on the review screen (the page may close: then it goes without).
             if (r.gpsPending && Date.now() - r.savedAt < GPS_GRACE_MS) {
                 out.left++;

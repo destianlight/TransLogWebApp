@@ -14,8 +14,10 @@ namespace TransLogWebApp.Pages.Company;
 /// loaded 20 events at a time as you scroll, with a jump to a day. Between two events of the same truck a card shows
 /// time, distance and average speed. Every office role can look; Owner, Admin and Manager can correct (confirm, type,
 /// times, move an item, unlock). Every correction locks the event.
+/// Part 8d: a Map tab (view=map) shows the same filter on a map: one day of the picked vehicle or driver with its GPS
+/// line, or, with nothing picked, the latest event of every vehicle.
 /// </summary>
-public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor editor) : PageModel
+public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor editor, TimelineMap maps) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public int? VehicleId { get; set; }
@@ -31,7 +33,19 @@ public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor ed
     [BindProperty(SupportsGet = true)]
     public DateOnly? Day { get; set; }
 
+    /// <summary>Part 8d: "map" shows the map tab; anything else the feed.</summary>
+    [BindProperty(SupportsGet = true, Name = "view")]
+    public string? Tab { get; set; }
+
+    public bool IsMap => string.Equals(Tab, "map", StringComparison.OrdinalIgnoreCase);
+
     public TimelineBatchView Batch { get; private set; } = null!;
+
+    /// <summary>Part 8d: the map tab.</summary>
+    public TimelineMapView? Map { get; private set; }
+
+    /// <summary>Part 8d: the day the map shows (today when none was picked).</summary>
+    public DateOnly MapDay => Day ?? Sast.Today();
 
     public List<SelectListItem> Vehicles { get; private set; } = [];
 
@@ -67,6 +81,16 @@ public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor ed
             : null;
 
         ReviewCount = await db.Events.AsNoTracking().CountAsync(e => e.CompanyId == companyId && e.Status == EventStatus.Review, ct);
+
+        if (IsMap)
+        {
+            var q = ReturnQuery();
+            string Link(long id, DateOnly day) => $"/company/timeline?{(q.Length > 0 ? q + "&" : "")}day={day:yyyy-MM-dd}#ev-{id}";
+            Map = VehicleId is null && DriverId is null && !Review
+                ? await maps.LatestAsync(companyId, Link, ct)
+                : await maps.DayAsync(companyId, VehicleId, DriverId, Review, MapDay, office: true, Link, ct);
+            return Page();
+        }
 
         var batch = await feed.LoadAsync(new FeedQuery(companyId, VehicleId, DriverId, Review, null, Day), ct);
         Batch = MakeView(batch, null);
@@ -195,8 +219,8 @@ public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor ed
         return url + $"#ev-{eventId}";
     }
 
-    /// <summary>The filters as a query string (no day), for links back to this page.</summary>
-    private string ReturnQuery()
+    /// <summary>The filters as a query string (no day, no view), for links back to this page.</summary>
+    public string ReturnQuery()
     {
         var parts = new List<string>();
         if (VehicleId is int v)

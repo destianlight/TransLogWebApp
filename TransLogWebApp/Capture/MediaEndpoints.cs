@@ -11,6 +11,7 @@ namespace TransLogWebApp.Capture;
 /// <list type="bullet">
 /// <item><c>POST /api/driver/upload-key</c> (logged in as a driver): a new upload key for this phone.</item>
 /// <item><c>POST /api/driver/media</c> (upload key): one photo, text note (part 6c), voice note (part 6e) or video (part 6f1, its pieces sent first, see VideoChunks) with its details and an optional quick pick (part 6d). Sending the same item again is fine.</item>
+/// <item>Part 8d: the same call with kind=marker and marker=stop|onmyway is a Stop or On my way swipe from the home screen (no file).</item>
 /// <item><c>POST /api/driver/media/check</c> (upload key): which of the phone's items the server already has.</item>
 /// <item><c>GET /api/driver/media/recent</c> (logged in as a driver): his own items of the last 7 days.</item>
 /// <item><c>GET /files/media/{id}</c>: the photo, voice note or video (<c>?thumb=1</c> for the preview picture), for the office and the driver himself.</item>
@@ -73,7 +74,9 @@ public static class MediaEndpoints
 
             var since = DateTime.UtcNow.AddDays(-7);
             var rows = await db.Media.AsNoTracking()
-                .Where(m => m.DriverId == userId && m.CompanyId == companyId && m.CapturedAt >= since && m.Kind != MediaKind.Marker)
+                .Where(m => m.DriverId == userId && m.CompanyId == companyId && m.CapturedAt >= since &&
+                            // Part 8d: his own swipes show as small rows; link-change markers stay off the list.
+                            (m.Kind != MediaKind.Marker || m.MarkerType == MarkerType.Stop || m.MarkerType == MarkerType.OnMyWay))
                 .OrderByDescending(m => m.CapturedAt)
                 .Take(200)
                 .Select(m => new
@@ -88,6 +91,7 @@ public static class MediaEndpoints
                     Text = m.ContextText,
                     Pick = m.QuickPickText,
                     m.Kind,
+                    m.MarkerType,
                     m.DurationSec,
                 })
                 .ToListAsync();
@@ -104,7 +108,8 @@ public static class MediaEndpoints
                 gallery = r.Gallery,
                 text = r.Text,
                 pick = r.Pick,
-                kind = r.Kind switch { MediaKind.Text => "text", MediaKind.Voice => "voice", MediaKind.Video => "video", _ => "photo" },
+                kind = r.Kind switch { MediaKind.Text => "text", MediaKind.Voice => "voice", MediaKind.Video => "video", MediaKind.Marker => "marker", _ => "photo" },
+                marker = r.MarkerType switch { MarkerType.Stop => "stop", MarkerType.OnMyWay => "onmyway", _ => null },
                 duration = r.DurationSec,
             });
             return Results.Json(new { items });
@@ -143,7 +148,7 @@ public static class MediaEndpoints
     public sealed record CheckRequest(List<Guid>? Ids);
 
     private static async Task<IResult> Upload(HttpContext ctx, UploadKeys keys, AppDbContext db, MediaStorage storage, ILoggerFactory logs,
-        TransLogWebApp.Ai.AiQueueState aiQueue)
+        TransLogWebApp.Ai.AiQueueState aiQueue, TransLogWebApp.Timeline.TimelineState timeline)
     {
         ctx.Response.Headers.CacheControl = "no-store";
         if (await keys.CheckAsync(ctx.Request) is not { } owner)
@@ -173,8 +178,22 @@ public static class MediaEndpoints
             "text" => MediaKind.Text,
             "voice" => MediaKind.Voice,
             "video" => MediaKind.Video,
+            "marker" => MediaKind.Marker,
             _ => MediaKind.Photo,
         };
+        // Part 8d: a swipe on the home screen. Only Stop and On my way come from the phone (link changes are made on the server).
+        MarkerType? marker = null;
+        if (kind == MediaKind.Marker)
+        {
+            marker = form["marker"].ToString() switch
+            {
+                "stop" => MarkerType.Stop,
+                "onmyway" => MarkerType.OnMyWay,
+                _ => null,
+            };
+            if (marker is null)
+                return Bad("Unknown swipe.");
+        }
         var isText = kind == MediaKind.Text;
         byte[]? photo = null, thumb = null, audio = null;
         (int Width, int Height)? size = null;
@@ -183,9 +202,11 @@ public static class MediaEndpoints
         int videoParts = 0;
         long videoBytes = 0;
         double? duration = null;
-        string? text = UploadKeys.Cut(form["text"], MaxTextLength);
+        string? text = kind == MediaKind.Marker
+            ? (marker == MarkerType.Stop ? "Stop" : "On my way")
+            : UploadKeys.Cut(form["text"], MaxTextLength);
         // Part 6d: an optional quick pick of the same kind (photo or text; voice notes have none).
-        var pick = kind == MediaKind.Voice ? null : await QuickPicks.ResolveAsync(db, owner.CompanyId, kind, form["quickPickId"]);
+        var pick = kind is MediaKind.Voice or MediaKind.Marker ? null : await QuickPicks.ResolveAsync(db, owner.CompanyId, kind, form["quickPickId"]);
         if (isText)
         {
             // A text note is its text, its quick pick, or both.
@@ -221,6 +242,10 @@ public static class MediaEndpoints
                 return Bad("That file is not a video.");
             videoBytes = parts.Bytes;
             duration = Num(form["duration"]) is double d && d > 0 && d <= MaxVideoSec + 15 ? Math.Round(d, 1) : null;
+        }
+        else if (kind == MediaKind.Marker)
+        {
+            // Part 8d: nothing more to read; its time and position are the swipe's.
         }
         else
         {
@@ -265,7 +290,7 @@ public static class MediaEndpoints
             Source = kind == MediaKind.Photo && form["source"] == "gallery" ? MediaSource.Gallery : MediaSource.Camera,
             FilePath = kind switch
             {
-                MediaKind.Text => null,
+                MediaKind.Text or MediaKind.Marker => null,
                 MediaKind.Voice => baseName + audioType!.Value.Extension,
                 MediaKind.Video => baseName + videoType!.Value.Extension,
                 _ => baseName + ".jpg",
@@ -273,6 +298,7 @@ public static class MediaEndpoints
             ThumbPath = thumb is null ? null : baseName + "_t.jpg",
             ContentType = kind switch
             {
+                MediaKind.Marker => "",
                 MediaKind.Text => "text/plain",
                 MediaKind.Voice => audioType!.Value.ContentType,
                 MediaKind.Video => videoType!.Value.ContentType,
@@ -280,6 +306,7 @@ public static class MediaEndpoints
             },
             Bytes = kind switch
             {
+                MediaKind.Marker => 0,
                 MediaKind.Text => System.Text.Encoding.UTF8.GetByteCount(text ?? ""),
                 MediaKind.Voice => audio!.Length,
                 MediaKind.Video => videoBytes,
@@ -304,7 +331,10 @@ public static class MediaEndpoints
             ContextText = string.IsNullOrWhiteSpace(text) ? null : text,
             QuickPickId = pick?.Id,
             QuickPickText = pick?.Text,
-            Status = MediaStatus.New,
+            // Part 8d: a swipe needs no AI: it goes straight to the timeline.
+            Status = kind == MediaKind.Marker ? MediaStatus.Analysed : MediaStatus.New,
+            MarkerType = marker,
+            MarkerJson = kind == MediaKind.Marker ? "{\"by\":\"driver\",\"from\":\"swipe\"}" : null,
             AppVersion = UploadKeys.Cut(form["appVersion"], 40),
             UploadKeyId = owner.KeyId,
         };
@@ -386,6 +416,9 @@ public static class MediaEndpoints
         // Part 7a3: a new photo wakes the AI worker (it queues the photo itself when the AI is on).
         if (kind == MediaKind.Photo)
             aiQueue.Wake();
+        // Part 8d: a swipe wakes the timeline worker.
+        if (kind == MediaKind.Marker)
+            timeline.Wake();
 
         return Results.Json(new { id = m.Id, duplicate = false, vehicle = vehicleId is not null });
     }

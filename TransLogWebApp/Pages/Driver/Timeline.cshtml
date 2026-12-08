@@ -1,34 +1,81 @@
 @page "/driver/timeline"
 @model TransLogWebApp.Pages.Driver.TimelineModel
 @using TransLogWebApp.Ai
+@using TransLogWebApp.Timeline
 @{
     ViewData["Title"] = "My timeline";
     ViewData["Area"] = "driver";
+    var dayPart = Model.Day is DateOnly d0 ? $"day={d0:yyyy-MM-dd}" : "";
+    var feedUrl = "/driver/timeline" + (dayPart.Length > 0 ? "?" + dayPart : "");
+    var mapUrl = "/driver/timeline?view=map" + (dayPart.Length > 0 ? "&" + dayPart : "");
 }
-<link rel="stylesheet" href="/css/timeline.css?v=8c" />
+<link rel="stylesheet" href="/css/timeline.css?v=8d" />
 
 <div class="container py-4" style="max-width: 640px">
     <p class="mb-2"><a href="/driver">&larr; Home</a></p>
     <h1 class="h3 mb-2">My timeline</h1>
     <p class="text-secondary small mb-3">Your stops and what the office sees from your photos, newest at the top.</p>
 
+    <ul class="nav nav-pills tl-viewtabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link @(Model.IsMap ? "" : "active")" href="@feedUrl">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> Timeline
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @(Model.IsMap ? "active" : "")" href="@mapUrl">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> Map
+            </a>
+        </li>
+    </ul>
+
     <form method="get" class="d-flex gap-2 align-items-end mb-2">
+        @if (Model.IsMap)
+        {
+            <input type="hidden" name="view" value="map" />
+        }
         <div>
-            <label class="form-label small mb-1" for="day">Jump to day</label>
-            <input type="date" class="form-control" id="day" name="day" value="@Model.Day?.ToString("yyyy-MM-dd")"
+            <label class="form-label small mb-1" for="day">@(Model.IsMap ? "Day" : "Jump to day")</label>
+            <input type="date" class="form-control" id="day" name="day"
+                   value="@(Model.IsMap ? Model.MapDay.ToString("yyyy-MM-dd") : Model.Day?.ToString("yyyy-MM-dd"))"
                    max="@Sast.Today().ToString("yyyy-MM-dd")" onchange="this.form.submit()" />
         </div>
-        @if (Model.Day is not null)
+        @if (!Model.IsMap && Model.Day is not null)
         {
             <a class="btn btn-outline-secondary" href="/driver/timeline">Today</a>
         }
     </form>
 
-    <div id="tlFeed">
-        <partial name="_TimelineBatch" model="Model.Batch" />
-    </div>
+    @if (Model.IsMap)
+    {
+        var md = Model.MapDay;
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <a class="btn btn-sm btn-outline-secondary px-3" href="/driver/timeline?view=map&day=@md.AddDays(-1).ToString("yyyy-MM-dd")">&larr; Before</a>
+            <span class="fw-semibold small">@TimelineText.DayHeading(md)</span>
+            @if (md < Sast.Today())
+            {
+                <a class="btn btn-sm btn-outline-secondary px-3" href="/driver/timeline?view=map&day=@md.AddDays(1).ToString("yyyy-MM-dd")">After &rarr;</a>
+                <a class="btn btn-sm btn-outline-secondary px-3" href="/driver/timeline?view=map">Today</a>
+            }
+        </div>
+        <partial name="_TimelineMap" model="Model.Map" />
+    }
+    else
+    {
+        <div id="tlFeed">
+            <partial name="_TimelineBatch" model="Model.Batch" />
+        </div>
+    }
 </div>
 
 @section Scripts {
-    <script src="/js/timeline.js?v=8c"></script>
+    @if (Model.IsMap)
+    {
+        <script src="/lib/leaflet/leaflet.js"></script>
+        <script src="/js/timeline-map.js?v=8d"></script>
+    }
+    else
+    {
+        <script src="/js/timeline.js?v=8c"></script>
+    }
 }

@@ -1200,7 +1200,7 @@
                 if (r.state === 'waiting') waiting++;
                 if (!thumbUrls[r.clientId] && r.thumb) thumbUrls[r.clientId] = URL.createObjectURL(r.thumb);
                 rows.push({
-                    rec: r, kind: r.kind || 'photo', time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text, pick: r.quickPick, duration: r.duration,
+                    rec: r, kind: r.kind || 'photo', marker: r.marker, time: new Date(r.capturedAt), thumb: thumbUrls[r.clientId], text: r.text, pick: r.quickPick, duration: r.duration,
                     hasGps: !!r.gps || r.gpsPending, noVehicle: !!r.noVehicle, gallery: r.source === 'gallery'
                 });
             });
@@ -1210,11 +1210,11 @@
             });
             serverRows.forEach(function (s) {
                 if (mine[s.clientId]) return;
-                var isText = s.kind === 'text' || s.kind === 'voice';   // no picture
+                var isText = s.kind === 'text' || s.kind === 'voice' || s.kind === 'marker';   // no picture
                 rows.push({
-                    id: s.id, kind: s.kind || 'photo', time: new Date(s.capturedAt),
+                    id: s.id, kind: s.kind || 'photo', marker: s.marker, time: new Date(s.capturedAt),
                     thumb: isText ? null : '/files/media/' + s.id + (s.hasThumb ? '?thumb=1' : ''),
-                    text: s.text, pick: s.pick, duration: s.duration, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
+                    text: s.kind === 'marker' ? null : s.text, pick: s.pick, duration: s.duration, hasGps: s.hasGps, noVehicle: !s.vehicle, gallery: s.gallery
                 });
             });
             rows.sort(function (a, b) { return b.time - a.time; });
@@ -1238,6 +1238,27 @@
         var box = el('div', 'tl-mrow');
 
         var isText = r.kind === 'text';
+        if (r.kind === 'marker') {
+            // Part 8d: a Stop or On my way swipe from the home screen: a small row.
+            box.className = 'tl-mrow tl-mrow-marker';
+            var stop = r.marker === 'stop';
+            var mk = el('div', 'tl-mthumb ' + (stop ? 'tl-mmark-stop' : 'tl-mmark-go'));
+            mk.innerHTML = icon(stop ? 'stop-fill' : 'truck-front');
+            box.appendChild(mk);
+            var mm = el('div', 'flex-grow-1 min-w-0');
+            var line = el('div');
+            line.appendChild(el('span', 'fw-semibold', stop ? 'Stop' : 'On my way'));
+            line.appendChild(el('span', 'text-secondary ms-2', when(r.time)));
+            mm.appendChild(line);
+            if (!r.hasGps) {
+                var mt = el('div', 'tl-mtags');
+                mt.appendChild(tag('geo-alt-fill', 'No GPS', 'text-warning'));
+                mm.appendChild(mt);
+            }
+            box.appendChild(mm);
+            box.appendChild(status(r));
+            return box;
+        }
         if (r.kind === 'voice') {
             // Part 6e: tap to play, tap again to stop.
             var vb = el('button', 'tl-mthumb tl-mvoice');
@@ -1290,7 +1311,12 @@
         if (r.gallery) tags.appendChild(tag('images', 'Gallery', 'text-secondary'));
         if (tags.childNodes.length) mid.appendChild(tags);
         box.appendChild(mid);
+        box.appendChild(status(r));
+        return box;
+    }
 
+    // Sent, waiting (with Delete), sending or not accepted, on the right of a row.
+    function status(r) {
         var st = el('div', 'tl-mstatus');
         var rec = r.rec;
         if (!rec || rec.state === 'sent') {
@@ -1310,8 +1336,7 @@
                 : '<div class="text-warning">' + icon('clock-history') + ' Waiting</div>';
             st.appendChild(deleteButton(rec));
         }
-        box.appendChild(st);
-        return box;
+        return st;
     }
 
     // Decision C1: an unsent item can be deleted, gone for good. Two taps, no pop-up.

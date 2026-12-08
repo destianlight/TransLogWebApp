@@ -1,0 +1,87 @@
+@model TransLogWebApp.Timeline.TimelineMapView
+@using TransLogWebApp.Data
+@using TransLogWebApp.Timeline
+@* Part 8d: the map tab of the timeline (office and driver). The map is drawn by /js/timeline-map.js from the JSON below. *@
+@{
+    var m = Model;
+    var withPos = m.WithPosition.ToList();
+    var noPos = m.NoPosition.ToList();
+}
+
+@if (m.Pins.Count == 0)
+{
+    <p class="text-center text-body-secondary my-5">@(m.Latest ? "No events yet." : "No events on this day.")</p>
+}
+else
+{
+    if (m.Capped)
+    {
+        <div class="alert alert-warning small">Only the first @TimelineMap.MaxPins events of the day are shown.</div>
+    }
+
+    if (withPos.Count > 0)
+    {
+        <link rel="stylesheet" href="/lib/leaflet/leaflet.css" />
+        <div id="tlMap" class="tl-map rounded border mb-2"></div>
+        <p class="small text-body-secondary mb-3">
+            @if (m.Latest)
+            {
+                <span>The latest event of each vehicle. Tap a pin for details.</span>
+            }
+            else
+            {
+                <span>Numbered in time order (1 is the first of the day).@(m.Track.Count > 1 ? " The line is the GPS log." : "") Tap a pin for details.</span>
+            }
+        </p>
+        <script type="application/json" id="tlMapData">@Html.Raw(m.Json())</script>
+    }
+
+    <div class="tl-card p-0 mb-3">
+        <ul class="list-unstyled mb-0 tl-maplist">
+            @foreach (var p in m.Pins)
+            {
+                var hasPos = p.Lat is not null && p.Lng is not null;
+                <li class="d-flex align-items-start gap-2 px-3 py-2">
+                    <span class="tl-mapno @(m.Latest ? "tl-mapno-wide" : "")" style="background:@p.Colour">@(m.Latest ? p.Vehicle : p.No.ToString())</span>
+                    <div class="flex-grow-1 min-w-0 small">
+                        <div>
+                            <span class="fw-semibold">@p.Type</span>
+                            <span class="text-body-secondary">@TimelineMap.TimeText(p, m.Latest)</span>
+                            @if (p.Status == EventStatus.Open)
+                            {
+                                <span class="badge text-bg-success ms-1">Now</span>
+                            }
+                            @if (m.Office && p.Status == EventStatus.Review)
+                            {
+                                <span class="badge text-bg-warning ms-1">Needs review</span>
+                            }
+                        </div>
+                        <div class="text-body-secondary text-truncate">
+                            @if (m.Office && !m.Latest)
+                            {
+                                <span>@p.Vehicle · @p.Driver · </span>
+                            }
+                            else if (m.Office)
+                            {
+                                <span>@p.Driver · </span>
+                            }
+                            @(p.Place ?? (hasPos ? "" : "No position"))
+                        </div>
+                    </div>
+                    <div class="text-nowrap small">
+                        @if (hasPos)
+                        {
+                            <a href="#" data-tl-pin="@p.Id">Map</a>
+                            <span class="text-body-secondary"> · </span>
+                        }
+                        <a href="@p.Link">@(m.Office ? "Feed" : "Timeline")</a>
+                    </div>
+                </li>
+            }
+        </ul>
+    </div>
+    if (noPos.Count > 0 && withPos.Count > 0)
+    {
+        <p class="small text-body-secondary">@noPos.Count event(s) have no position (for example an office link change) and are only in the list.</p>
+    }
+}

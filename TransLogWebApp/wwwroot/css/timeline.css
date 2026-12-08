@@ -18,3 +18,24 @@
     border: 1px dashed var(--bs-border-color); border-radius: 1rem; }
 .tl-gap-other { border-style: dotted; }
 .tl-ev .bi { width: 1em; height: 1em; vertical-align: -.125em; fill: currentColor; }
+
+/* Part 8d: the map tab. */
+.tl-map { height: 60vh; min-height: 320px; background: var(--bs-secondary-bg); }
+.tl-mappin-wrap { background: none; border: 0; }
+.tl-mappin { display: inline-block; transform: translate(-50%, -50%); min-width: 1.75rem; height: 1.75rem; padding: 0 .4rem;
+    line-height: 1.75rem; text-align: center; white-space: nowrap; font-size: .8rem; font-weight: 700; color: #fff;
+    border: 2px solid #fff; border-radius: 1rem; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); }
+.tl-mappin-wide { font-size: .75rem; }
+.tl-mappin-review { border-color: #FFC107; box-shadow: 0 0 0 3px rgba(255, 193, 7, .6); }
+.tl-mappin-open { outline: 3px solid rgba(25, 135, 84, .6); outline-offset: 1px; }
+.tl-mappop { display: flex; gap: .5rem; align-items: flex-start; font-size: .8rem; }
+.tl-mappop img { width: 64px; height: 64px; object-fit: cover; border-radius: .4rem; flex: 0 0 64px; }
+.tl-maplist li + li { border-top: 1px solid var(--bs-border-color); }
+.tl-mapno { flex: 0 0 auto; min-width: 1.6rem; height: 1.6rem; padding: 0 .35rem; line-height: 1.6rem; text-align: center;
+    font-size: .75rem; font-weight: 700; color: #fff; border-radius: 1rem; }
+.tl-mapno-wide { font-size: .7rem; }
+.tl-viewtabs .nav-link { padding: .35rem 1rem; }
+.tl-viewtabs .bi { width: 1em; height: 1em; vertical-align: -.125em; fill: currentColor; }
+/* Leaflet popups are always white, also in the dark driver theme. */
+.tl-mappop, .leaflet-popup-content .tl-mappop { color: #212529; }
+.tl-mappop .text-body-secondary { color: #6c757d !important; }

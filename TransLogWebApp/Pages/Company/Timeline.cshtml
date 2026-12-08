@@ -1,11 +1,12 @@
 @page "/company/timeline"
 @model TransLogWebApp.Pages.Company.TimelineModel
 @using TransLogWebApp.Ai
+@using TransLogWebApp.Timeline
 @{
     ViewData["Title"] = "Timeline";
     ViewData["Area"] = "company";
 }
-<link rel="stylesheet" href="/css/timeline.css?v=8c" />
+<link rel="stylesheet" href="/css/timeline.css?v=8d" />
 
 <section class="tl-section">
     <div class="container" style="max-width: 860px">
@@ -32,7 +33,33 @@
             <div class="alert alert-danger">@error</div>
         }
 
+        @{
+            var q = Model.ReturnQuery();
+            var amp = q.Length > 0 ? "&" : "";
+            var latestMap = Model.IsMap && Model.VehicleId is null && Model.DriverId is null && !Model.Review;
+            var dayPart = Model.Day is DateOnly dd0 ? $"{amp}day={dd0:yyyy-MM-dd}" : "";
+            var feedUrl = $"/company/timeline?{q}{dayPart}";
+            var mapBase = $"/company/timeline?view=map{amp}{q}";
+            var mapUrl = mapBase + (Model.Day is DateOnly dd1 ? $"&day={dd1:yyyy-MM-dd}" : "");
+        }
+        <ul class="nav nav-pills tl-viewtabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link @(Model.IsMap ? "" : "active")" href="@feedUrl">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> Feed
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @(Model.IsMap ? "active" : "")" href="@mapUrl">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> Map
+                </a>
+            </li>
+        </ul>
+
         <form method="get" class="row g-2 align-items-end mb-3" id="tlFilter">
+            @if (Model.IsMap)
+            {
+                <input type="hidden" name="view" value="map" />
+            }
             <div class="col-6 col-md-3">
                 <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
                 <select class="form-select form-select-sm" id="vehicleId" name="vehicleId"
@@ -56,9 +83,13 @@
                 </select>
             </div>
             <div class="col-6 col-md-3">
-                <label class="form-label small mb-1" for="day">Jump to day</label>
-                <input type="date" class="form-control form-control-sm" id="day" name="day" value="@Model.Day?.ToString("yyyy-MM-dd")"
-                       max="@Sast.Today().ToString("yyyy-MM-dd")" onchange="this.form.submit()" />
+                @if (!latestMap)
+                {
+                    <label class="form-label small mb-1" for="day">@(Model.IsMap ? "Day" : "Jump to day")</label>
+                    <input type="date" class="form-control form-control-sm" id="day" name="day"
+                           value="@(Model.IsMap ? Model.MapDay.ToString("yyyy-MM-dd") : Model.Day?.ToString("yyyy-MM-dd"))"
+                           max="@Sast.Today().ToString("yyyy-MM-dd")" onchange="this.form.submit()" />
+                }
             </div>
             <div class="col-6 col-md-3 d-flex gap-2 align-items-end">
                 <div class="form-check mb-1">
@@ -68,7 +99,29 @@
             </div>
         </form>
 
-        @if (Model.Day is DateOnly jumped)
+        @if (Model.IsMap)
+        {
+            if (latestMap)
+            {
+                <p class="small text-body-secondary mb-2">Where each vehicle was at its latest event. Pick a vehicle or driver to see one day with its route.</p>
+            }
+            else
+            {
+                var md = Model.MapDay;
+                var today = Sast.Today();
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
+                    <a class="btn btn-sm btn-outline-secondary px-3" href="@mapBase&day=@md.AddDays(-1).ToString("yyyy-MM-dd")">&larr; Day before</a>
+                    <span class="fw-semibold">@TimelineText.DayHeading(md)</span>
+                    @if (md < today)
+                    {
+                        <a class="btn btn-sm btn-outline-secondary px-3" href="@mapBase&day=@md.AddDays(1).ToString("yyyy-MM-dd")">Day after &rarr;</a>
+                        <a class="btn btn-sm btn-outline-secondary px-3" href="@mapBase">Today</a>
+                    }
+                </div>
+            }
+            <partial name="_TimelineMap" model="Model.Map" />
+        }
+        else if (Model.Day is DateOnly jumped)
         {
             <div class="d-flex align-items-center gap-2 mb-2 small">
                 <span class="text-body-secondary">From @jumped.ToString("d MMMM yyyy") back.</span>
@@ -76,12 +129,23 @@
             </div>
         }
 
-        <div id="tlFeed">
-            <partial name="_TimelineBatch" model="Model.Batch" />
-        </div>
+        @if (!Model.IsMap)
+        {
+            <div id="tlFeed">
+                <partial name="_TimelineBatch" model="Model.Batch" />
+            </div>
+        }
     </div>
 </section>
 
 @section Scripts {
-    <script src="/js/timeline.js?v=8c"></script>
+    @if (Model.IsMap)
+    {
+        <script src="/lib/leaflet/leaflet.js"></script>
+        <script src="/js/timeline-map.js?v=8d"></script>
+    }
+    else
+    {
+        <script src="/js/timeline.js?v=8c"></script>
+    }
 }

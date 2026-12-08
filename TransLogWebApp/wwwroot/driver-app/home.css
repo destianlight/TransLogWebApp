@@ -28,3 +28,51 @@ a.tl-captile:active { transform: scale(.97); }
 .tl-captile small { font-size: .8rem; font-weight: 400; color: var(--bs-secondary-color); }
 .tl-captile.tl-off { opacity: .45; }
 .tl-capnote { grid-column: 1 / -1; }
+
+/* Part 8d: Stop / On my way slide bar. Drag the knob left (Stop, red) or right (On my way, green). */
+#swipeBar[hidden] { display: none; }
+.tl-swipe-status { display: flex; align-items: center; gap: .4rem; font-size: .9rem; color: var(--bs-secondary-color); margin-bottom: .4rem; min-height: 1.4rem; }
+.tl-swipe-status .bi { width: 1rem; height: 1rem; }
+.tl-swipe-stopped .tl-swipe-status { color: #FCA5A5; }
+.tl-swipe-moving .tl-swipe-status { color: #86EFAC; }
+.tl-swipe-track {
+    --tl-left: 0; --tl-right: 0;
+    position: relative; height: 4.25rem; border-radius: 2.2rem; overflow: hidden;
+    border: 1px solid var(--bs-border-color); background: var(--bs-tertiary-bg);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 1.1rem;
+    user-select: none; -webkit-user-select: none;
+}
+/* The side being dragged to fills with its colour. */
+.tl-swipe-track::before, .tl-swipe-track::after { content: ""; position: absolute; top: 0; bottom: 0; width: 50%; pointer-events: none; }
+.tl-swipe-track::before { left: 0; background: #B91C1C; opacity: calc(var(--tl-left) * .85); }
+.tl-swipe-track::after { right: 0; background: #15803D; opacity: calc(var(--tl-right) * .85); }
+.tl-swipe-left, .tl-swipe-right { position: relative; z-index: 1; font-weight: 700; font-size: 1.05rem; color: var(--bs-secondary-color); }
+.tl-swipe-left { color: #F87171; }
+.tl-swipe-right { color: #4ADE80; }
+/* The next step stands out: after a Stop, On my way; after On my way, Stop. */
+.tl-swipe-stopped .tl-swipe-left, .tl-swipe-moving .tl-swipe-right { opacity: .45; }
+.tl-swipe-stopped .tl-swipe-right, .tl-swipe-moving .tl-swipe-left { font-size: 1.15rem; }
+.tl-swipe-knob {
+    position: absolute; z-index: 2; left: 50%; top: 50%; width: 3.6rem; height: 3.6rem; margin: -1.8rem 0 0 -1.8rem;
+    border-radius: 50%; background: var(--tl-orange, #F97316); color: #fff;
+    display: flex; align-items: center; justify-content: center; cursor: grab;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .5); touch-action: none;
+}
+.tl-swipe-knob:active { cursor: grabbing; }
+.tl-swipe-knob:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tl-swipe-knob .bi { width: 1.8rem; height: 1.8rem; color: #fff; fill: currentColor; }
+.tl-go-left .tl-swipe-knob { background: #DC2626; }
+.tl-go-right .tl-swipe-knob { background: #16A34A; }
+.tl-swipe.tl-off { opacity: .45; }
+.tl-swipe.tl-off .tl-swipe-knob { cursor: default; }
+
+/* Undo toast at the bottom; the bar shrinks over the Undo time. */
+.tl-swipe-toast {
+    position: fixed; left: 1rem; right: 1rem; bottom: 1rem; z-index: 1080; max-width: 32rem; margin: 0 auto;
+    display: flex; align-items: center; gap: .75rem; padding: .8rem 1rem; overflow: hidden;
+    background: #1E293B; color: #fff; border: 1px solid #334155; border-radius: .75rem; box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+    font-weight: 600;
+}
+.tl-swipe-toastbar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #FBBF24; transform-origin: left;
+    animation: tl-swipe-shrink linear forwards; }
+@keyframes tl-swipe-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }

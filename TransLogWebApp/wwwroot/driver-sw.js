@@ -1,7 +1,7 @@
 // TransLog driver app service worker. Keep this file at the site root and never fingerprint it.
 // Pages and files of the app: network first (so a deploy shows at once), the saved copy when the phone has no signal.
 // Driver photos: saved copy first (each photo has its own address). Everything else goes to the network untouched.
-var SHELL = 'tl-shell-v16'; // 8c: My timeline link on home
+var SHELL = 'tl-shell-v17'; // 8d: Stop / On my way slide bar
 var PHOTOS = 'tl-photos';
 
 // Part 6b2: the media queue (IndexedDB) and its sender, shared with the pages.
@@ -25,6 +25,7 @@ var PRECACHE = [
     '/driver-app/capture.js',
     '/driver-app/queue.js',
     '/driver-app/gps.js',
+    '/driver-app/swipe.js',
     '/driver-app/install.js',
     '/lib/exifr/lite.umd.js',
     '/css/site.css',

@@ -27,6 +27,35 @@
     function saveLast(v) { try { localStorage.setItem(LAST_KEY, JSON.stringify(v)); } catch (e) { } }
     var watchId = null;
 
+    // Part 8d: the latest raw position (any accuracy) and those waiting for the next one, for the Stop / On my way swipe.
+    var latest = null, waiters = [];
+    function raw(p) {
+        latest = p;
+        waiters.splice(0).forEach(function (f) { f(p); });
+        onFix(p);
+    }
+    window.TLGPS = {
+        // A position no older than maxAgeMs and no rougher than WORST_ACCURACY, or null.
+        fresh: function (maxAgeMs) {
+            if (!latest || Date.now() - latest.timestamp > maxAgeMs) return null;
+            var a = latest.coords.accuracy;
+            return a != null && a > WORST_ACCURACY ? null : latest;
+        },
+        // The next position, or null after ms.
+        next: function (ms) {
+            return new Promise(function (resolve) {
+                var done = false;
+                var take = function (p) { if (!done) { done = true; resolve(p); } };
+                waiters.push(take);
+                setTimeout(function () {
+                    var i = waiters.indexOf(take);
+                    if (i >= 0) waiters.splice(i, 1);
+                    take(null);
+                }, ms);
+            });
+        }
+    };
+
     function metres(a, b) {
         var R = 6371000, r = Math.PI / 180;
         var dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
@@ -81,7 +110,7 @@
 
     function start() {
         if (watchId !== null) return;
-        watchId = navigator.geolocation.watchPosition(onFix, function () { }, {
+        watchId = navigator.geolocation.watchPosition(raw, function () { }, {
             enableHighAccuracy: true, maximumAge: 15000, timeout: 60000
         });
     }

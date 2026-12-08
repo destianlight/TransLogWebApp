@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="/css/site.css?v=6f1a" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=6f1a" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=8d" />
 </head>
 <body>
     <header class="tl-header">
@@ -63,18 +63,24 @@
 
         <div id="vehicleCard"></div>
 
+        <!-- Part 8d: Stop / On my way slide bar. Built by swipe.js (needs a linked vehicle). -->
+        <div id="swipeBar" class="mb-3" hidden></div>
+
         <!-- Part 6c: the four capture types. Built by app.js (they need a linked vehicle). -->
         <div id="captureGrid" class="tl-capgrid mb-3"></div>
 
         <p class="text-secondary tl-note" id="note">Loading…</p>
 
+        <!-- Part 8d: a big button like My vehicle. -->
+        <a class="tl-card tl-bigbtn tl-card-link mb-3 needs-net" href="/driver/timeline">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg>
+            <span>My timeline<span class="d-block small fw-normal text-body-secondary">Your stops and trips, on a list or a map</span></span>
+        </a>
+
         <div class="d-flex flex-wrap gap-3">
             <a class="btn btn-outline-secondary px-4 py-2" href="/driver/capture?view=list">
                 <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> My media
                 <span class="badge rounded-pill text-bg-warning ms-1" id="waitingBadge" hidden></span>
-            </a>
-            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/timeline">
-                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> My timeline
             </a>
             <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/photo">My photo</a>
             <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/account/password">Change password</a>
@@ -84,9 +90,10 @@
     </main>
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/driver-app/queue.js?v=gpsq1"></script>
-    <script src="/driver-app/app.js?v=gpsq1"></script>
+    <script src="/driver-app/queue.js?v=8d"></script>
+    <script src="/driver-app/app.js?v=8d"></script>
     <script src="/driver-app/install.js?v=inst1a"></script>
-    <script src="/driver-app/gps.js?v=gps2a"></script>
+    <script src="/driver-app/gps.js?v=8d"></script>
+    <script src="/driver-app/swipe.js?v=8d"></script>
 </body>
 </html>

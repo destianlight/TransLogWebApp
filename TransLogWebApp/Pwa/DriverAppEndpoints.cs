@@ -54,6 +54,14 @@ public static class DriverAppEndpoints
                 .Select(l => new { l.Vehicle!.RegistrationNo, l.LinkedAt })
                 .FirstOrDefaultAsync();
             var linking = await db.Companies.AsNoTracking().Where(c => c.Id == companyId).Select(c => c.DriverLinking).FirstOrDefaultAsync();
+            // Part 8d: his last Stop or On my way swipe (last 3 days), so the slide bar shows it on a new phone too.
+            var since = DateTime.UtcNow.AddDays(-3);
+            var swipe = await db.Media.AsNoTracking()
+                .Where(m => m.DriverId == userId && m.Kind == MediaKind.Marker && m.CapturedAt >= since &&
+                            (m.MarkerType == MarkerType.Stop || m.MarkerType == MarkerType.OnMyWay))
+                .OrderByDescending(m => m.CapturedAt)
+                .Select(m => new { m.MarkerType, m.CapturedAt })
+                .FirstOrDefaultAsync();
 
             return Results.Json(new
             {
@@ -66,6 +74,11 @@ public static class DriverAppEndpoints
                 // South Africa time is UTC+2.
                 vehicleSince = open is null ? null : open.LinkedAt.AddHours(2).ToString("d MMM HH:mm", CultureInfo.GetCultureInfo("en-ZA")),
                 canChoose = linking == DriverLinking.DriversAndCompany,
+                lastSwipe = swipe is null ? null : new
+                {
+                    type = swipe.MarkerType == MarkerType.Stop ? "stop" : "onmyway",
+                    at = DateTime.SpecifyKind(swipe.CapturedAt, DateTimeKind.Utc),
+                },
             });
         }).RequireAuthorization(Policies.DriverMember);
     }

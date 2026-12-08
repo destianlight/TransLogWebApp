@@ -50,6 +50,17 @@ public static class TimelineText
     /// <summary>One of six colours per event group (border and dot), by the group's id.</summary>
     public static string GroupClass(int groupId) => $"tl-evg{Math.Abs(groupId) % 6}";
 
+    /// <summary>Part 8d: the same colour as <see cref="GroupClass"/>, for the map pins (keep in step with timeline.css).</summary>
+    public static string GroupColour(int groupId) => (Math.Abs(groupId) % 6) switch
+    {
+        0 => "#C2410C",
+        1 => "#2563EB",
+        2 => "#16A34A",
+        3 => "#9333EA",
+        4 => "#DC2626",
+        _ => "#64748B",
+    };
+
     public static string MarkerText(MarkerType? marker, string? text) => marker switch
     {
         MarkerType.Stop => "Stop",
