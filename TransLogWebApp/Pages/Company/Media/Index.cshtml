@@ -20,7 +20,17 @@
         }
 
         <form method="get" class="row g-2 align-items-end mb-4">
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
+                <label class="form-label small mb-1" for="kind">Type</label>
+                <select class="form-select" id="kind" name="kind">
+                    <option value="">All types</option>
+                    @foreach (var k in Enum.GetValues<MediaKind>())
+                    {
+                        <option value="@k" selected="@(k == Model.Kind)">@k</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md">
                 <label class="form-label small mb-1" for="driverId">Driver</label>
                 <select class="form-select" id="driverId" name="driverId">
                     <option value="">All drivers</option>
@@ -30,7 +40,7 @@
                     }
                 </select>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
                 <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
                 <select class="form-select" id="vehicleId" name="vehicleId">
                     <option value="">All vehicles</option>
@@ -40,11 +50,11 @@
                     }
                 </select>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
                 <label class="form-label small mb-1" for="day">Day</label>
                 <input class="form-control" type="date" id="day" name="day" value="@(Model.Day?.ToString("yyyy-MM-dd"))" />
             </div>
-            <div class="col-6 col-md-3 d-flex gap-2">
+            <div class="col-12 col-md-auto d-flex gap-2">
                 <button class="btn btn-tl flex-grow-1" type="submit">Show</button>
                 <a class="btn btn-outline-secondary" href="/company/media">Clear</a>
             </div>
@@ -56,11 +66,36 @@
         }
         else
         {
+            if (Model.CanDelete)
+            {
+                @* TEMP (testing): bulk delete. The tick boxes belong to this form through their form="bulk". *@
+                <form method="post" asp-page-handler="Delete" id="bulk" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <input type="hidden" name="kind" value="@Model.Kind" />
+                    <input type="hidden" name="driverId" value="@Model.DriverId" />
+                    <input type="hidden" name="vehicleId" value="@Model.VehicleId" />
+                    <input type="hidden" name="day" value="@(Model.Day?.ToString("yyyy-MM-dd"))" />
+                    <input type="hidden" name="p" value="@Model.PageNo" />
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" id="pickAll" />
+                        <label class="form-check-label" for="pickAll">Select all on this page</label>
+                    </div>
+                    <button class="btn btn-sm btn-danger" type="submit" id="bulkDelete" disabled>
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#trash"></use></svg> Delete selected (<span id="pickCount">0</span>)
+                    </button>
+                </form>
+            }
+
             <div class="row g-3">
                 @* South Africa has no daylight saving: always UTC+2. *@
                 @foreach (var r in Model.Rows)
                 {
-                    <div class="col-6 col-md-4 col-lg-3">
+                    <div class="col-6 col-md-4 col-lg-3 position-relative">
+                        @if (Model.CanDelete)
+                        {
+                            <label class="position-absolute top-0 start-0 p-2" style="z-index: 2; margin-left: calc(var(--bs-gutter-x) * .5)">
+                                <input class="form-check-input pick m-2 shadow" style="width: 1.5rem; height: 1.5rem" type="checkbox" name="ids" value="@r.Id" form="bulk" aria-label="Select item @r.Id" />
+                            </label>
+                        }
                         <a class="tl-card tl-card-link d-block p-0 overflow-hidden h-100" href="/company/media/@r.Id">
                             @if (r.Kind == MediaKind.Text)
                             {
@@ -145,3 +180,33 @@
         }
     </div>
 </section>
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.getElementById('bulk');
+            if (!form) return;
+            var all = document.getElementById('pickAll');
+            var picks = Array.from(document.querySelectorAll('input.pick'));
+            function picked() { return picks.filter(function (x) { return x.checked; }).length; }
+            function show() {
+                var n = picked();
+                document.getElementById('pickCount').textContent = n;
+                document.getElementById('bulkDelete').disabled = n === 0;
+                all.checked = n === picks.length;
+                all.indeterminate = n > 0 && n < picks.length;
+            }
+            all.addEventListener('change', function () {
+                picks.forEach(function (x) { x.checked = all.checked; });
+                show();
+            });
+            picks.forEach(function (x) { x.addEventListener('change', show); });
+            form.addEventListener('submit', function (e) {
+                if (!confirm('Delete ' + picked() + ' item(s) for good? This cannot be undone.')) e.preventDefault();
+            });
+            // Coming back with the phone's Back button can keep old ticks.
+            window.addEventListener('pageshow', show);
+            show();
+        })();
+    </script>
+}

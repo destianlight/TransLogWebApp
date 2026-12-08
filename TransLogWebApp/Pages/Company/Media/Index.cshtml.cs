@@ -2,13 +2,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using TransLogWebApp.Capture;
 using TransLogWebApp.Data;
 using TransLogWebApp.Security;
 
 namespace TransLogWebApp.Pages.Company.Media;
 
 /// <summary>Everything the drivers of the company sent, newest first, with simple filters. Every office role can look.</summary>
-public class IndexModel(AppDbContext db) : PageModel
+public class IndexModel(AppDbContext db, MediaStorage storage, ILogger<IndexModel> log) : PageModel
 {
     public const int PageSize = 48;
 
@@ -19,6 +20,12 @@ public class IndexModel(AppDbContext db) : PageModel
     public List<SelectListItem> Drivers { get; private set; } = [];
 
     public List<SelectListItem> Vehicles { get; private set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public MediaKind? Kind { get; set; }
+
+    /// <summary>TEMP (testing): bulk delete, Owner and Admin only.</summary>
+    public bool CanDelete => User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin);
 
     [BindProperty(SupportsGet = true)]
     public int? DriverId { get; set; }
@@ -45,6 +52,8 @@ public class IndexModel(AppDbContext db) : PageModel
             PageNo = 1;
 
         var q = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId);
+        if (Kind is MediaKind kind)
+            q = q.Where(m => m.Kind == kind);
         if (DriverId is int d)
             q = q.Where(m => m.DriverId == d);
         if (VehicleId is int v)
@@ -58,6 +67,8 @@ public class IndexModel(AppDbContext db) : PageModel
         }
 
         Total = await q.CountAsync();
+        // After a delete the page asked for may no longer exist: show the last one.
+        PageNo = Math.Min(PageNo, Math.Max(1, (Total + PageSize - 1) / PageSize));
         var rows = await q
             .OrderByDescending(m => m.CapturedAt).ThenByDescending(m => m.Id)
             .Skip((PageNo - 1) * PageSize)
@@ -96,6 +107,44 @@ public class IndexModel(AppDbContext db) : PageModel
         return Page();
     }
 
+    /// <summary>TEMP (testing): deletes the ticked items for good, same steps as the single delete on the item page.</summary>
+    public async Task<IActionResult> OnPostDeleteAsync(long[] ids)
+    {
+        if (User.GetCompanyId() is not int companyId)
+            return NotFound();
+        if (!CanDelete)
+            return Forbid();
+
+        var wanted = ids.Distinct().Take(PageSize).ToList();
+        var items = await db.Media.Where(m => m.CompanyId == companyId && wanted.Contains(m.Id)).ToListAsync();
+        if (items.Count > 0)
+        {
+            var found = items.Select(m => m.Id).ToList();
+
+            // The rows first (they point at their fixes), then the fixes, in one go.
+            await using (var tx = await db.Database.BeginTransactionAsync())
+            {
+                db.Media.RemoveRange(items);
+                await db.SaveChangesAsync();
+                await db.GpsFixes
+                    .Where(g => g.CompanyId == companyId && g.MediaId != null && found.Contains(g.MediaId.Value))
+                    .ExecuteDeleteAsync();
+                await tx.CommitAsync();
+            }
+
+            foreach (var m in items)
+            {
+                storage.DeleteAllFiles(m);
+                if (m.Kind == MediaKind.Video)
+                    VideoChunks.Remove(storage, m.DriverId, m.ClientId);
+            }
+
+            log.LogWarning("Media {Ids} deleted for good by user {User}.", string.Join(",", found), User.GetUserId());
+            TempData["Message"] = $"{items.Count} item{(items.Count == 1 ? " was" : "s were")} deleted for good.";
+        }
+        return Redirect(PageUrl(Math.Max(1, PageNo)));
+    }
+
     /// <summary>Part 6e: a voice note's length as m:ss ("-" when unknown).</summary>
     public static string Length(double? seconds)
     {
@@ -109,6 +158,7 @@ public class IndexModel(AppDbContext db) : PageModel
     public string PageUrl(int page)
     {
         var parts = new List<string>();
+        if (Kind is MediaKind kind) parts.Add($"kind={kind}");
         if (DriverId is int d) parts.Add($"driverId={d}");
         if (VehicleId is int v) parts.Add($"vehicleId={v}");
         if (Day is DateOnly day) parts.Add($"day={day:yyyy-MM-dd}");
