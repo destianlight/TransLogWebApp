@@ -30,6 +30,9 @@ public static partial class AiPromptText
 
     public const string NoteText = "note.text";
 
+    /// <summary>Part 8b: the timeline asks where an unclear item belongs (attach to an event, a new event, or unsure). Text only, no photo.</summary>
+    public const string EventMatch = "event.match";
+
     /// <summary>The placeholders the code fills in, with what they hold (shown on the prompt page).</summary>
     public static readonly (string Name, string Meaning)[] Placeholders =
     [
@@ -44,6 +47,9 @@ public static partial class AiPromptText
         ("CapturedAt", "when the item was captured (South African time)"),
         ("Place", "the place from the GPS position"),
         ("Vehicle", "the vehicle linked at capture time"),
+        ("Item", "event.match: the unclear item, from its saved analysis (kind, summary, its own time and place, hints, fields)"),
+        ("Candidates", "event.match: the vehicle's events within 12 hours of the item (at most 8), one line each with its eventId"),
+        ("Why", "event.match: why the timeline's rules could not place the item"),
     ];
 
     /// <summary>The answer shape per prompt key. A key without one gets no format (for later keys).</summary>
@@ -89,6 +95,9 @@ public static partial class AiPromptText
               "confidence": 0.9,
               "flags": []
             }
+            """,
+        [EventMatch] = """
+            { "decision": "attach|new|unsure", "eventId": 123, "eventType": "Refuel", "confidence": 0.8, "reason": "one short line" }
             """,
         [NoteText] = """
             { "summary": "", "eventHints": [ { "type": "", "confidence": 0 } ], "eventTime": null, "eventPlace": null, "confidence": 0.8, "flags": [] }

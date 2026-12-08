@@ -2,6 +2,7 @@
 @model TransLogWebApp.Pages.SysAdmin.TimelineModel
 @using TransLogWebApp.Ai
 @using TransLogWebApp.Data
+@using TransLogWebApp.Timeline
 @{
     ViewData["Title"] = "Timeline check";
     ViewData["Area"] = "sysadmin";
@@ -50,6 +51,10 @@
         @if (s.LastError is string workerError)
         {
             <div class="alert alert-danger"><strong>Last look failed:</strong> @workerError</div>
+        }
+        @if (s.Waiting is string waiting)
+        {
+            <div class="alert alert-warning"><strong>Waiting for the AI:</strong> @waiting</div>
         }
 
         <div class="d-flex flex-wrap gap-3 mb-4">
@@ -166,6 +171,60 @@
                         {
                             <div class="small text-warning-emphasis mt-1"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg> @reason</div>
                         }
+                        @if (e.Status == EventStatus.Review && e.Items.Count > 0)
+                        {
+                            <form method="post" asp-page-handler="AskAi" class="mt-2">
+                                <input type="hidden" name="companyId" value="@Model.CompanyId" />
+                                <input type="hidden" name="vehicleId" value="@Model.VehicleId" />
+                                <input type="hidden" name="eventId" value="@e.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary px-3" title="Runs event.match on this item and shows the answer. Nothing is changed.">
+                                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cpu"></use></svg> Ask AI
+                                </button>
+                            </form>
+                        }
+                        @if (Model.AskedEventId == e.Id && Model.Asked is MatchResult asked)
+                        {
+                            var counts = asked.Ok && asked.Decision != MatchDecision.Unsure && (asked.Confidence ?? 0) >= Model.MinConfidence;
+                            <div class="border rounded p-2 mt-2 small" id="asked">
+                                <div class="fw-semibold mb-1">AI answer (test only, nothing changed)</div>
+                                @if (!asked.Ok)
+                                {
+                                    <div class="text-danger">Failed (@asked.Failure): @asked.Error</div>
+                                }
+                                else
+                                {
+                                    <div>
+                                        <span class="badge @(asked.Decision == MatchDecision.Unsure ? "text-bg-warning" : "text-bg-primary")">@asked.Decision</span>
+                                        @if (asked.EventId is long chosen)
+                                        {
+                                            <span class="ms-1">event #@chosen</span>
+                                        }
+                                        @if (asked.EventType is string askedType)
+                                        {
+                                            <span class="ms-1">type @askedType</span>
+                                        }
+                                        <span class="ms-1 text-body-secondary">confidence @(asked.Confidence?.ToString("0.00") ?? "-")</span>
+                                    </div>
+                                    <div class="mt-1">@asked.Reason</div>
+                                    <div class="mt-1 @(counts ? "text-success" : "text-warning-emphasis")">
+                                        @(counts ? "The timeline would use this answer." : $"The timeline would send this to the office (unsure, or below {Model.MinConfidence:0.00}).")
+                                    </div>
+                                }
+                                <div class="text-body-secondary mt-1">@asked.Prompt · @asked.CandidateCount candidate event(s)@(asked.AiCallId is long callId ? $" · AI call {callId}" : "")</div>
+                                <details class="mt-1">
+                                    <summary>What the AI was given</summary>
+                                    <div class="fw-semibold mt-1">Item</div>
+                                    <pre class="small mb-1" style="white-space: pre-wrap">@asked.ItemText</pre>
+                                    <div class="fw-semibold">Candidates</div>
+                                    <pre class="small mb-1" style="white-space: pre-wrap">@asked.CandidatesText</pre>
+                                    @if (asked.RawAnswer is string raw)
+                                    {
+                                        <div class="fw-semibold">Answer</div>
+                                        <pre class="small mb-0" style="white-space: pre-wrap">@raw</pre>
+                                    }
+                                </details>
+                            </div>
+                        }
                         <ul class="small mb-0 mt-2 ps-3">
                             @foreach (var item in e.Items)
                             {
@@ -221,7 +280,7 @@
                                 <td>@l.Action</td>
                                 <td>@(l.EventId is long ev ? $"#{ev}" : "-")</td>
                                 <td>@(l.MediaId?.ToString() ?? "-")</td>
-                                <td>@l.Note</td>
+                                <td>@l.Note @if (l.AiCallId is long aiCall) { <span class="badge text-bg-light">AI call @aiCall</span> }</td>
                             </tr>
                         }
                     </tbody>

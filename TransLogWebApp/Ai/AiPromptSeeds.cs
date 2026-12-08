@@ -4,8 +4,8 @@ using TransLogWebApp.Data;
 namespace TransLogWebApp.Ai;
 
 /// <summary>
-/// The starting prompts (the router media.classify, the extractors media.extract.document / .reading / .scene, and
-/// note.text) and the 7 first-release document types, added at start-up only when missing (by key). A change made by a
+/// The starting prompts (the router media.classify, the extractors media.extract.document / .reading / .scene,
+/// note.text and, part 8b, event.match) and the 7 first-release document types, added at start-up only when missing (by key). A change made by a
 /// system admin is never undone. The old single prompt media.photo is switched off ONCE, when the router is first added.
 /// </summary>
 public static class AiPromptSeeds
@@ -38,6 +38,26 @@ public static class AiPromptSeeds
                 IsActive = true,
                 Note = "Starting version",
                 CreatedAt = now,
+            });
+        }
+        await db.SaveChangesAsync();
+
+        // Part 8b: the AI matching settings, shown under "Other settings" so a system admin can change them.
+        foreach (var (key, value, description) in new[]
+                 {
+                     (SettingKeys.MatchMinConfidence, "0.7", SettingKeys.MatchMinConfidenceDescription),
+                     (SettingKeys.WeakHintConfidence, "0.5", SettingKeys.WeakHintConfidenceDescription),
+                 })
+        {
+            if (await db.SystemSettings.AnyAsync(s => s.Key == key))
+                continue;
+            db.SystemSettings.Add(new SystemSetting
+            {
+                Key = key,
+                Value = value,
+                HasOwnScreen = false,
+                Description = description,
+                UpdatedAt = now,
             });
         }
         await db.SaveChangesAsync();
@@ -232,6 +252,49 @@ public static class AiPromptSeeds
 
             NOTE:
             {{Caption}}
+            """),
+        (AiPromptText.EventMatch, """
+            You help build the event timeline of ONE truck in a South African fleet. An event is something the truck or
+            driver did at one place over a time: Refuel, Load, Offload, Sleep, Weighbridge and so on. Every photo the
+            driver takes is put into one event.
+
+            The timeline's simple rules could not place the item below, for this reason:
+            {{Why}}
+
+            Decide where the item belongs:
+            - "attach": it belongs to one of the candidate events below. Give its eventId exactly as listed.
+            - "new": it is a different event that is not in the list. Give the eventType code from the event types list.
+            - "unsure": you cannot tell with reasonable confidence. The office will decide. This is a good answer when the
+              facts are thin; never guess just to give an answer.
+
+            How to decide:
+            1. The item's own time and place (printed on a slip) count more than when the photo was taken. Drivers often
+               photograph slips hours later, so a slip photographed today may belong to an event yesterday.
+            2. Match on the kind of activity: a fuel slip belongs with a Refuel, a weighbridge ticket with a Weighbridge,
+               a delivery note with an Offload, a collection note with a Load.
+            3. Match on place: the same station, town, depot or customer name, or a short distance.
+            4. Match on time: the item's own time inside or close to the event's time.
+            5. A Stop or Unknown event at the same place and time is a good match for a typed item; then also give the
+               eventType the item shows (the event becomes that type).
+            6. Two slips of the same kind at different places or times are two different events.
+            7. If nothing in the list fits but the item clearly shows an activity, answer "new" with that eventType.
+
+            eventType: for "new", always give it. For "attach", give it only when the event is Stop or Unknown and the item
+            shows what it really was; otherwise leave it out.
+            confidence: from 0 to 1, how sure you are of the decision.
+            reason: one short line in plain English for the fleet office, for example
+            "Engen Harrismith slip at 14:05 matches the Refuel at Harrismith 13:58 to 14:20".
+
+            EVENT TYPES:
+            {{EventTypes}}
+
+            VEHICLE: {{Vehicle}}
+
+            THE ITEM:
+            {{Item}}
+
+            CANDIDATE EVENTS (oldest first; times are South African time):
+            {{Candidates}}
             """),
     ];
 

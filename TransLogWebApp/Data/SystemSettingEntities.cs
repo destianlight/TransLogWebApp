@@ -54,6 +54,22 @@ public static class SettingKeys
 
     public const string UsdToZarDailyDescription = "Fetch the rand per US dollar rate once a day (Frankfurter, else the European Central Bank).";
 
+    /// <summary>Part 8b: the timeline uses event.match's answer (attach or new) only at this confidence or more (0 to 1); else Review.</summary>
+    public const string MatchMinConfidence = "Timeline.MatchMinConfidence";
+
+    public const double DefaultMatchMinConfidence = 0.7;
+
+    public const string MatchMinConfidenceDescription =
+        "Timeline (AI matching): the AI's answer is used only at this confidence or more, from 0 to 1. Lower goes to the office for review.";
+
+    /// <summary>Part 8b: a photo whose top event hint is below this confidence (0 to 1) is asked about with event.match.</summary>
+    public const string WeakHintConfidence = "Timeline.WeakHintConfidence";
+
+    public const double DefaultWeakHintConfidence = 0.5;
+
+    public const string WeakHintConfidenceDescription =
+        "Timeline (AI matching): a photo whose event hint has a confidence below this, from 0 to 1, is matched by the AI instead of the rules.";
+
     public const string DistanceCutoffDescription =
         "How close (in metres) GPS points must be to count as the same place. An event type can use a wider distance of its own.";
 }
@@ -78,6 +94,16 @@ public static class SystemSettingsExtensions
         row.Value = value;
         row.UpdatedAt = DateTime.UtcNow;
         return true;
+    }
+
+    /// <summary>Part 8b: the value of a number setting ("0.7", a comma also works), or the fallback when it is missing or not a number.</summary>
+    public static async Task<double> GetDoubleSettingAsync(this AppDbContext db, string key, double fallback)
+    {
+        var value = await db.SystemSettings.AsNoTracking()
+            .Where(s => s.Key == key)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync();
+        return double.TryParse((value ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : fallback;
     }
 
     /// <summary>The value of a whole-number setting, or the fallback when it is missing or not a number.</summary>

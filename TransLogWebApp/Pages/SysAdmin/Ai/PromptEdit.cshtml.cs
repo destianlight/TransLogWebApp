@@ -153,6 +153,9 @@ public class PromptEditModel(AppDbContext db) : PageModel
                 ["CapturedAt"] = "[capture time]",
                 ["Place"] = "[place from GPS]",
                 ["Vehicle"] = "[vehicle]",
+                ["Item"] = "[event.match: the unclear item from its saved analysis]",
+                ["Candidates"] = "[event.match: the vehicle's events within 12 hours, one line each with its eventId]",
+                ["Why"] = "[event.match: why the rules could not place the item]",
             };
             Preview = AiPromptText.Compose(Key, Shown.Text, values);
         }

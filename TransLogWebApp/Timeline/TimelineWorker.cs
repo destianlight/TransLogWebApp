@@ -14,6 +14,12 @@ public sealed class TimelineState
     /// <summary>The last error, cleared by a good look.</summary>
     public string? LastError { get; set; }
 
+    /// <summary>Part 8b: what the timeline is waiting for (the AI off, paused or failing), or null.</summary>
+    public string? Waiting { get; set; }
+
+    /// <summary>Part 8b: failed event.match tries per media item (in memory; a restart starts again from 0).</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<long, int> MatchTries { get; } = new();
+
     public void Wake()
     {
         try
@@ -63,6 +69,7 @@ public sealed class TimelineWorker(IServiceScopeFactory scopes, TimelineState st
                 var done = await builder.RunAsync(stop);
                 state.LastLookItems = done;
                 state.LastError = builder.LastError;
+                state.Waiting = builder.Waiting;
                 more = done >= TimelineBuilder.PerLook;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)

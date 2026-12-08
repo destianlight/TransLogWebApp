@@ -13,8 +13,10 @@ namespace TransLogWebApp.Timeline;
 /// - A different type: the open event ends and a new one starts.
 /// - Far away (both have GPS): the open event ends (when the GPS log shows the truck left) and a new one starts.
 /// - No GPS: the type decides.
-/// - A document whose own time is far from when it was photographed: an event of its own for the office (Review).
-///   AI matching (8b) will take over these.
+/// - Unclear items go to the AI (event.match, part 8b): a document whose own time is far from when it was photographed,
+///   a typed photo with no GPS while an event of another type is open, and a photo whose event hint is weak. The AI
+///   answers attach / new / unsure; unsure or a low confidence makes a Review event for the office. While the AI is off,
+///   paused or failing, the vehicle waits (after 3 failed tries the item goes to Review).
 /// - Moments (Toll Gate …) are events of their own with one time.
 /// - Markers: Stop starts a Stop event, On my way ends the open one, a vehicle or trailer change starts a change event,
 ///   a driver leaving ends the open event.
@@ -22,8 +24,11 @@ namespace TransLogWebApp.Timeline;
 /// An item waits while an older photo of the same vehicle is still in the AI queue. An item older than the vehicle's
 /// last placed item (or analysed again) rebuilds the timeline from its time. Events the office locked are left alone.
 /// </summary>
-public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
+public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState aiState, TimelineState state, ILogger<TimelineBuilder> log)
 {
+    /// <summary>Part 8b: failed event.match tries before the item goes to Review.</summary>
+    public const int MaxMatchTries = 3;
+
     /// <summary>Most items placed in one look.</summary>
     public const int PerLook = 300;
 
@@ -46,7 +51,8 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
     private sealed record Item(
         long MediaId, int CompanyId, int VehicleId, int DriverId, MediaKind Kind, MarkerType? Marker, string? Text,
         DateTime At, DateTime CapturedAt, double? Lat, double? Lng, string? Place, string? Hint, DateTime? DocTimeUtc,
-        bool Linked, bool LinkedLocked)
+        bool Linked, bool LinkedLocked, double? HintConfidence, string? HintSource, string? DocPlace, DateTime? TimelineAt,
+        DateTime? LinkedFirstAt)
     {
         public bool HasPos => Lat is not null && Lng is not null;
     }
@@ -58,7 +64,28 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
     private EventType _vehicleChange = null!;
     private EventType _trailerChange = null!;
     private int _cutoff = SettingKeys.DefaultDistanceCutoffMetres;
+    private double _minConfidence = SettingKeys.DefaultMatchMinConfidence;
+    private double _weakHint = SettingKeys.DefaultWeakHintConfidence;
     private bool _loaded;
+
+    /// <summary>Part 8b: the time the item was placed at when it differs from its own (a late slip, a closed event).</summary>
+    private DateTime? _placedAt;
+
+    /// <summary>Part 8b: why the timeline waits (AI off, paused, failing), for the check page. Null = not waiting.</summary>
+    public string? Waiting { get; private set; }
+
+    private enum UnclearKind
+    {
+        LateDocument,
+        NoGps,
+        WeakHint,
+    }
+
+    /// <summary>Part 8b: why the rules cannot place an item. DocAt: the document's own time (UTC) for a late slip.</summary>
+    private sealed record Unclear(UnclearKind Kind, string Why, DateTime? DocAt);
+
+    /// <summary>Part 8b: the AI's answer, or (ReviewReason) why the item goes to the office without one.</summary>
+    private sealed record AiOutcome(Unclear Unclear, MatchResult? Result, string? ReviewReason);
 
     // ---- The look ----
 
@@ -66,6 +93,7 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
     public async Task<int> RunAsync(CancellationToken ct)
     {
         await LoadAsync(ct);
+        Waiting = null;
 
         var vehicleIds = await db.Media.AsNoTracking()
             .Where(m => m.VehicleId != null && m.Status == MediaStatus.Analysed && (m.Kind == MediaKind.Photo || m.Kind == MediaKind.Marker))
@@ -122,6 +150,8 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
         _vehicleChange = Need(types, "VehicleChange");
         _trailerChange = Need(types, "TrailerChange");
         _cutoff = await db.GetIntSettingAsync(SettingKeys.DistanceCutoffMetres, SettingKeys.DefaultDistanceCutoffMetres);
+        _minConfidence = Math.Clamp(await db.GetDoubleSettingAsync(SettingKeys.MatchMinConfidence, SettingKeys.DefaultMatchMinConfidence), 0, 1);
+        _weakHint = Math.Clamp(await db.GetDoubleSettingAsync(SettingKeys.WeakHintConfidence, SettingKeys.DefaultWeakHintConfidence), 0, 1);
         _loaded = true;
     }
 
@@ -173,13 +203,20 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
                     var why = item.Linked
                         ? $"Media {item.MediaId} was analysed again."
                         : $"Media {item.MediaId} arrived late ({Sa(item.At)}).";
-                    await RebuildFromAsync(vehicleId, item.At, why, ct);
+                    // Part 8b: an item may sit earlier than its own time (a late slip in a past event): rebuild from there.
+                    var from = item.At;
+                    if (item.Linked && item.TimelineAt is DateTime placedAt && placedAt < from)
+                        from = placedAt;
+                    if (item.Linked && item.LinkedFirstAt is DateTime eventFirst && eventFirst < from)
+                        from = eventFirst;
+                    await RebuildFromAsync(vehicleId, from, why, ct);
                     rebuilds++;
                     again = true;
                     break;
                 }
 
-                await PlaceAsync(item, ct);
+                if (!await PlaceAsync(item, ct))
+                    return done; // waits for the AI; the vehicle's later items wait behind it
                 if (latest is null || item.At > latest)
                     latest = item.At;
                 done++;
@@ -221,6 +258,11 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
                     .Where(a => a.GpsFixId == m.ExifGpsFixId && a.Status == GpsAddressStatus.Found)
                     .Select(a => a.Address).FirstOrDefault(),
                 AnalysisKind = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.Kind).FirstOrDefault(),
+                HintSource = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.TopEventHintSource).FirstOrDefault(),
+                EventPlace = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.EventPlace).FirstOrDefault(),
+                ResultJson = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.ResultJson).FirstOrDefault(),
+                m.TimelineAt,
+                LinkedFirstAt = db.EventMedia.Where(l => l.MediaId == m.Id).Select(l => (DateTime?)l.Event!.FirstAt).FirstOrDefault(),
                 Hint = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.TopEventHint).FirstOrDefault(),
                 DocTime = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.EventTime).FirstOrDefault(),
                 Linked = db.EventMedia.Any(l => l.MediaId == m.Id),
@@ -255,8 +297,10 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
                 if (lat is null || lng is null)
                     lat = lng = null;
                 var docTime = r.AnalysisKind == "document" && r.DocTime is DateTime dt ? Utc(dt) : (DateTime?)null;
+                var docPlace = r.AnalysisKind == "document" && !string.IsNullOrWhiteSpace(r.EventPlace) ? r.EventPlace.Trim() : null;
                 return new Item(r.Id, r.CompanyId, vehicleId, r.DriverId, r.Kind, r.MarkerType, r.ContextText, at, r.CapturedAt,
-                    lat, lng, place, r.Hint, docTime, r.Linked, r.LinkedLocked);
+                    lat, lng, place, r.Hint, docTime, r.Linked, r.LinkedLocked, HintConfidenceOf(r.ResultJson, r.Hint),
+                    r.HintSource, docPlace, r.TimelineAt, r.LinkedFirstAt);
             })
             .OrderBy(i => i.At).ThenBy(i => i.MediaId)
             .ToList();
@@ -264,8 +308,20 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
 
     // ---- Placing one item ----
 
-    private async Task PlaceAsync(Item item, CancellationToken ct)
+    /// <summary>Places one item. False = it waits for the AI (off, paused or failing); nothing was changed.</summary>
+    private async Task<bool> PlaceAsync(Item item, CancellationToken ct)
     {
+        _placedAt = null;
+
+        // Part 8b: an unclear photo is asked about first, outside the transaction (an AI call can take a while).
+        AiOutcome? ai = null;
+        if (item.Kind == MediaKind.Photo && await UnclearAsync(item, ct) is Unclear unclear)
+        {
+            ai = await AskAiAsync(item, unclear, ct);
+            if (ai is null)
+                return false;
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         var open = await db.Events
@@ -275,28 +331,246 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
 
         if (item.Kind == MediaKind.Marker)
             await PlaceMarkerAsync(item, open, ct);
+        else if (ai is not null)
+            await PlaceByAiAsync(item, open, ai, ct);
         else
             await PlacePhotoAsync(item, open, ct);
 
+        var placedAt = _placedAt ?? item.At;
         await db.SaveChangesAsync(ct);
         await db.Media.Where(m => m.Id == item.MediaId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.Status, MediaStatus.Matched)
-                .SetProperty(m => m.TimelineAt, (DateTime?)item.At), ct);
+                .SetProperty(m => m.TimelineAt, (DateTime?)placedAt), ct);
         await tx.CommitAsync(ct);
+        return true;
+    }
+
+    // ---- Part 8b: unclear items and the AI ----
+
+    /// <summary>Why the rules cannot place this photo safely, or null when they can.</summary>
+    private async Task<Unclear?> UnclearAsync(Item item, CancellationToken ct)
+    {
+        // A slip photographed long after (or before) its own time.
+        if (item.DocTimeUtc is DateTime docAt && Math.Abs((docAt - item.At).TotalMinutes) > DocTimeGap.TotalMinutes)
+            return new Unclear(UnclearKind.LateDocument,
+                $"The document's own time ({Sa(docAt)}) is far from when it was photographed ({Sa(item.At)}).", docAt);
+
+        var type = TypeFor(item.Hint);
+        if (type is null)
+            return null;
+
+        // A weak hint from the AI (not the document type's usual event, which is a fixed 0.5).
+        if (item.HintConfidence is double confidence && confidence < _weakHint &&
+            !string.Equals(item.HintSource, "documentType", StringComparison.OrdinalIgnoreCase))
+            return new Unclear(UnclearKind.WeakHint,
+                $"The photo's event hint ({type.Name}) is weak (confidence {confidence:0.00}).", null);
+
+        // A typed photo with no GPS while another typed event is open: same event or a new one?
+        if (!item.HasPos)
+        {
+            var openType = await db.Events.AsNoTracking()
+                .Where(e => e.VehicleId == item.VehicleId && e.Status == EventStatus.Open && !e.IsLocked)
+                .OrderByDescending(e => e.FirstAt)
+                .Select(e => (int?)e.EventTypeId)
+                .FirstOrDefaultAsync(ct);
+            if (openType is int open && open != type.Id && open != _stop.Id && open != _unknown.Id)
+                return new Unclear(UnclearKind.NoGps,
+                    $"A {type.Name} photo with no GPS while a {TypeName(open)} event is open.", null);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Asks event.match. Null = wait (the AI is off or paused, or the call failed and there are tries left). After
+    /// <see cref="MaxMatchTries"/> failed tries, or a refused call, the item goes to Review.
+    /// </summary>
+    private async Task<AiOutcome?> AskAiAsync(Item item, Unclear unclear, CancellationToken ct)
+    {
+        if (!string.Equals(await db.GetSettingAsync(AiQueue.EnabledKey), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            Waiting = $"Vehicle {item.VehicleId}: item {item.MediaId} waits for the AI to be switched on.";
+            return null;
+        }
+        if (aiState.IsPaused)
+        {
+            Waiting = $"Vehicle {item.VehicleId}: item {item.MediaId} waits while the AI queue is paused" +
+                      (aiState.PausedUntil is DateTime until ? $" (until {Sast.FromUtc(until):HH:mm})." : ".");
+            return null;
+        }
+
+        var late = unclear.Kind == UnclearKind.LateDocument;
+        var request = new MatchRequest(
+            item.MediaId, item.CompanyId, item.VehicleId,
+            late ? unclear.DocAt!.Value : item.At,
+            item.CapturedAt,
+            late ? null : item.Lat,
+            late ? null : item.Lng,
+            late ? null : item.Place,
+            unclear.Why);
+
+        MatchResult result;
+        try
+        {
+            result = await matcher.MatchAsync(request, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            result = new MatchResult(false, MatchDecision.Unsure, null, null, null, null, AiFailure.Provider, ex.Message);
+        }
+
+        if (result.Ok)
+        {
+            state.MatchTries.TryRemove(item.MediaId, out _);
+            aiState.ProviderOk();
+            return new AiOutcome(unclear, result, null);
+        }
+
+        if (result.Failure == AiFailure.Refused)
+        {
+            state.MatchTries.TryRemove(item.MediaId, out _);
+            return new AiOutcome(unclear, result, $"{unclear.Why} The AI refused the match: {result.Error}");
+        }
+
+        var tries = state.MatchTries.AddOrUpdate(item.MediaId, 1, (_, n) => n + 1);
+        if (result.Failure == AiFailure.Provider)
+            aiState.Pause(result.Error);
+        if (tries >= MaxMatchTries)
+        {
+            state.MatchTries.TryRemove(item.MediaId, out _);
+            return new AiOutcome(unclear, result, $"{unclear.Why} The AI match failed {tries} times: {result.Error}");
+        }
+        Waiting = $"Vehicle {item.VehicleId}: event.match for item {item.MediaId} failed (try {tries} of {MaxMatchTries}): {result.Error}";
+        log.LogWarning("event.match failed for media {Media} (try {Try}): {Error}", item.MediaId, tries, result.Error);
+        return null;
+    }
+
+    /// <summary>
+    /// Applies the AI's answer. Unsure or below the minimum confidence: a Review event. Attach: into that event (inside its
+    /// time; only the open event may grow forward). New: a late slip becomes a closed event at its own time and place and
+    /// the open event is left alone; any other item ends the open event and starts the new one, as the rules do.
+    /// </summary>
+    private async Task PlaceByAiAsync(Item item, Event? open, AiOutcome ai, CancellationToken ct)
+    {
+        var unclear = ai.Unclear;
+        var hinted = TypeFor(item.Hint);
+        var callId = ai.Result?.AiCallId;
+
+        if (ai.ReviewReason is not null || ai.Result is not MatchResult r)
+        {
+            await NewReviewAsync(hinted ?? _unknown, item, ai.ReviewReason ?? unclear.Why, callId);
+            return;
+        }
+
+        var confidence = r.Confidence ?? 0;
+        var said = $"AI {confidence:0.00}: {r.Reason ?? "no reason given"}";
+
+        if (r.Decision == MatchDecision.Unsure || confidence < _minConfidence)
+        {
+            var what = r.Decision == MatchDecision.Unsure
+                ? "The AI is unsure."
+                : $"The AI said {r.Decision.ToString().ToLowerInvariant()}, below {_minConfidence:0.00}.";
+            await NewReviewAsync(TypeByCode(r.EventType) ?? hinted ?? _unknown, item, $"{unclear.Why} {what} ({said})", callId);
+            return;
+        }
+
+        var late = unclear.Kind == UnclearKind.LateDocument;
+        var at = late ? unclear.DocAt!.Value : item.At;
+
+        if (r.Decision == MatchDecision.Attach)
+        {
+            var target = await db.Events.FirstOrDefaultAsync(e => e.Id == r.EventId && e.VehicleId == item.VehicleId &&
+                                                                   !e.IsLocked && e.Status != EventStatus.Review, ct);
+            if (target is null)
+            {
+                await NewReviewAsync(hinted ?? _unknown, item, $"{unclear.Why} The AI chose event #{r.EventId}, which is no longer there. ({said})", callId);
+                return;
+            }
+
+            // Inside the event: a closed event is never stretched; the open one may only grow forward.
+            if (at < target.FirstAt)
+                at = target.FirstAt;
+            if (target.Status != EventStatus.Open && at > target.LastAt)
+                at = target.LastAt;
+            var placed = item with { At = at };
+
+            if (TypeFor(r.EventType) is EventType upgrade && upgrade.Id != target.EventTypeId &&
+                (target.EventTypeId == _stop.Id || target.EventTypeId == _unknown.Id))
+            {
+                Log(EventLogAction.Upgrade, target, placed, $"{TypeName(target.EventTypeId)} becomes {upgrade.Name}. {said}", callId);
+                target.EventTypeId = upgrade.Id;
+            }
+            AddLink(target, placed, MatchMethod.Ai, r.Confidence);
+            Log(EventLogAction.Attach, target, placed, $"{unclear.Why} {said}", callId);
+            _placedAt = at;
+            return;
+        }
+
+        // New.
+        var type = TypeByCode(r.EventType) ?? hinted ?? _stop;
+        if (late)
+        {
+            // In the past, at the slip's own time and place. The open event is not touched.
+            var placed = item with { At = at, Lat = null, Lng = null, Place = item.DocPlace };
+            var past = await NewAsync(type, placed, TimeSource.Media, $"{unclear.Why} {said}", ct, MatchMethod.Ai, r.Confidence, callId);
+            past.Status = EventStatus.Closed;
+            past.EndAt = at;
+            past.EndSource = TimeSource.Media;
+            _placedAt = at;
+            return;
+        }
+
+        if (type.IsMoment)
+        {
+            if (open is not null && Distance(open, item) is double away && away > Cutoff(open, type))
+                await CloseAsync(open, item, samePlace: false, $"A {type.Name} {away:0} m away.", ct);
+            var moment = await NewAsync(type, item, TimeSource.Media, $"{type.Name} (a moment). {said}", ct, MatchMethod.Ai, r.Confidence, callId);
+            moment.Status = EventStatus.Closed;
+            moment.EndAt = item.At;
+            moment.EndSource = TimeSource.Media;
+            return;
+        }
+
+        var samePlace = true;
+        if (open is not null)
+        {
+            samePlace = !(Distance(open, item) is double far && far > Cutoff(open, type));
+            await CloseAsync(open, item, samePlace, $"The AI starts a new {type.Name}.", ct);
+        }
+        await NewAsync(type, item, open is not null && samePlace ? TimeSource.NextEvent : null, $"{unclear.Why} {said}", ct,
+            MatchMethod.Ai, r.Confidence, callId);
+    }
+
+    /// <summary>The confidence of the hint in the saved answer's eventHints (the highest for that type).</summary>
+    private static double? HintConfidenceOf(string? json, string? hint)
+    {
+        if (string.IsNullOrWhiteSpace(json) || string.IsNullOrWhiteSpace(hint))
+            return null;
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(json) is not System.Text.Json.Nodes.JsonObject root ||
+                root["eventHints"] is not System.Text.Json.Nodes.JsonArray hints)
+                return null;
+            double? best = null;
+            foreach (var h in hints.OfType<System.Text.Json.Nodes.JsonObject>())
+            {
+                if (h["type"] is not System.Text.Json.Nodes.JsonValue tv || !tv.TryGetValue<string>(out var t) ||
+                    !string.Equals(t.Trim(), hint.Trim(), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (h["confidence"] is System.Text.Json.Nodes.JsonValue cv && cv.TryGetValue<double>(out var c) && (best is null || c > best))
+                    best = c;
+            }
+            return best;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private async Task PlacePhotoAsync(Item item, Event? open, CancellationToken ct)
     {
         var type = TypeFor(item.Hint);
-
-        // A slip photographed long after (or before) its own time: the rules cannot place it safely.
-        if (item.DocTimeUtc is DateTime docAt && Math.Abs((docAt - item.At).TotalMinutes) > DocTimeGap.TotalMinutes)
-        {
-            await NewReviewAsync(type ?? _unknown, item,
-                $"The document's own time ({Sa(docAt)}) is far from when it was photographed ({Sa(item.At)}).");
-            return;
-        }
 
         // A moment (Toll Gate …) is an event of its own with one time.
         if (type is { IsMoment: true })
@@ -416,7 +690,8 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
     /// A new open event started by the item. Start: the marker's or next event's time when given, else when the GPS log
     /// shows the truck arrived, else the item's time.
     /// </summary>
-    private async Task<Event> NewAsync(EventType type, Item item, TimeSource? start, string note, CancellationToken ct)
+    private async Task<Event> NewAsync(EventType type, Item item, TimeSource? start, string note, CancellationToken ct,
+        MatchMethod method = MatchMethod.Rule, double? confidence = null, long? aiCallId = null)
     {
         var now = DateTime.UtcNow;
         var e = new Event
@@ -452,13 +727,13 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
         }
 
         db.Events.Add(e);
-        AddLink(e, item);
-        Log(EventLogAction.New, e, item, $"{type.Name}: {note}");
+        AddLink(e, item, method, confidence);
+        Log(EventLogAction.New, e, item, $"{type.Name}: {note}", aiCallId);
         return e;
     }
 
     /// <summary>An event of its own for the office to look at. Never open, so it does not disturb the rest.</summary>
-    private Task NewReviewAsync(EventType type, Item item, string reason)
+    private Task NewReviewAsync(EventType type, Item item, string reason, long? aiCallId = null)
     {
         var now = DateTime.UtcNow;
         var e = new Event
@@ -478,8 +753,8 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
             UpdatedAt = now,
         };
         db.Events.Add(e);
-        AddLink(e, item);
-        Log(EventLogAction.Review, e, item, reason);
+        AddLink(e, item, aiCallId is null ? MatchMethod.Rule : MatchMethod.Ai);
+        Log(EventLogAction.Review, e, item, reason, aiCallId);
         return Task.CompletedTask;
     }
 
@@ -518,9 +793,9 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
         Log(EventLogAction.Attach, e, item, note);
     }
 
-    private void AddLink(Event e, Item item)
+    private void AddLink(Event e, Item item, MatchMethod method = MatchMethod.Rule, double? confidence = null)
     {
-        db.EventMedia.Add(new EventMedia { Event = e, MediaId = item.MediaId, Method = MatchMethod.Rule, LinkedAt = DateTime.UtcNow });
+        db.EventMedia.Add(new EventMedia { Event = e, MediaId = item.MediaId, Method = method, Confidence = confidence, LinkedAt = DateTime.UtcNow });
         if (item.At < e.FirstAt)
             e.FirstAt = item.At;
         if (item.At > e.LastAt)
@@ -535,9 +810,10 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
         e.UpdatedAt = DateTime.UtcNow;
     }
 
-    private void Log(EventLogAction action, Event? e, Item? item, string? note) =>
+    private void Log(EventLogAction action, Event? e, Item? item, string? note, long? aiCallId = null) =>
         db.EventLogs.Add(new EventLog
         {
+            AiCallId = aiCallId,
             CompanyId = item?.CompanyId ?? e?.CompanyId ?? 0,
             VehicleId = item?.VehicleId ?? e?.VehicleId ?? 0,
             Event = e,
@@ -717,6 +993,10 @@ public class TimelineBuilder(AppDbContext db, ILogger<TimelineBuilder> log)
             return null;
         return type.Id == _stop.Id || type.Id == _unknown.Id ? null : type;
     }
+
+    /// <summary>Part 8b: any active event type by its code (Stop and Unknown too), or null.</summary>
+    private EventType? TypeByCode(string? code) =>
+        !string.IsNullOrWhiteSpace(code) && _byCode.TryGetValue(code.Trim(), out var type) ? type : null;
 
     private string TypeName(int typeId) => _byId.TryGetValue(typeId, out var t) ? t.Name : $"type {typeId}";
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using TransLogWebApp.Ai;
 using TransLogWebApp.Data;
 using TransLogWebApp.Timeline;
 
@@ -10,8 +11,9 @@ namespace TransLogWebApp.Pages.SysAdmin;
 /// Part 8a: a plain check of the event timeline, for TransLog only, until the real timeline screens come (8c).
 /// Pick a company and a vehicle to see its events (newest first), their items and the timeline's decisions.
 /// "Rebuild timeline" throws away the vehicle's unlocked events and places all its items again.
+/// Part 8b: "Ask AI" on a Review event runs event.match on its item and only shows the answer (nothing is changed).
 /// </summary>
-public class TimelineModel(AppDbContext db, TimelineBuilder builder, TimelineState state) : PageModel
+public class TimelineModel(AppDbContext db, TimelineBuilder builder, TimelineState state, EventMatcher matcher) : PageModel
 {
     public const int EventLimit = 100;
     public const int LogLimit = 60;
@@ -23,7 +25,15 @@ public class TimelineModel(AppDbContext db, TimelineBuilder builder, TimelineSta
         DateTime? EndAt, TimeSource EndSource, DateTime FirstAt, DateTime LastAt, string? Place, double? Lat, double? Lng,
         string? ReviewReason, bool IsLocked, string Driver, List<ItemRow> Items);
 
-    public record LogRow(DateTime At, EventLogAction Action, long? EventId, long? MediaId, string? Note);
+    public record LogRow(DateTime At, EventLogAction Action, long? EventId, long? MediaId, string? Note, long? AiCallId);
+
+    /// <summary>Part 8b: the answer of "Ask AI", for the event it was asked for.</summary>
+    public MatchResult? Asked { get; private set; }
+
+    public long? AskedEventId { get; private set; }
+
+    /// <summary>Part 8b: the minimum confidence the timeline needs to use the AI's answer.</summary>
+    public double MinConfidence { get; private set; } = SettingKeys.DefaultMatchMinConfidence;
 
     [BindProperty(SupportsGet = true)]
     public int? CompanyId { get; set; }
@@ -123,9 +133,79 @@ public class TimelineModel(AppDbContext db, TimelineBuilder builder, TimelineSta
                 .Where(l => l.VehicleId == vehicleId)
                 .OrderByDescending(l => l.Id)
                 .Take(LogLimit)
-                .Select(l => new { l.CreatedAt, l.Action, l.EventId, l.MediaId, l.Note })
+                .Select(l => new { l.CreatedAt, l.Action, l.EventId, l.MediaId, l.Note, l.AiCallId })
                 .ToListAsync())
-            .Select(l => new LogRow(l.CreatedAt, l.Action, l.EventId, l.MediaId, l.Note)).ToList();
+            .Select(l => new LogRow(l.CreatedAt, l.Action, l.EventId, l.MediaId, l.Note, l.AiCallId)).ToList();
+    }
+
+    /// <summary>
+    /// Part 8b: runs event.match on the item of a Review event and shows the answer. Nothing on the timeline changes
+    /// (the call is logged and costed like any other). A late slip is matched at its own time, without its GPS.
+    /// </summary>
+    public async Task<IActionResult> OnPostAskAiAsync(int companyId, int vehicleId, long eventId, CancellationToken ct)
+    {
+        CompanyId = companyId;
+        VehicleId = vehicleId;
+
+        var ev = await db.Events.AsNoTracking()
+            .Where(e => e.Id == eventId && e.VehicleId == vehicleId && e.CompanyId == companyId)
+            .Select(e => new
+            {
+                e.Id,
+                e.FirstAt,
+                e.CentreLat,
+                e.CentreLng,
+                e.PlaceText,
+                e.ReviewReason,
+                MediaId = e.Media.OrderBy(l => l.Id).Select(l => (long?)l.MediaId).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(ct);
+        if (ev?.MediaId is not long mediaId)
+        {
+            TempData["Error"] = "That event or its item was not found.";
+            return RedirectToPage(new { companyId, vehicleId });
+        }
+
+        var media = await db.Media.AsNoTracking().Where(m => m.Id == mediaId)
+            .Select(m => new
+            {
+                m.CapturedAt,
+                Kind = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.Kind).FirstOrDefault(),
+                Own = db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.EventTime).FirstOrDefault(),
+            })
+            .FirstAsync(ct);
+
+        // A document whose own time is far from when it was photographed: matched at its own time, GPS left out.
+        DateTime? docAt = media.Kind == "document" && media.Own is DateTime own
+            ? DateTime.SpecifyKind(own.AddHours(-2), DateTimeKind.Utc)
+            : null;
+        var late = docAt is DateTime d && Math.Abs((d - ev.FirstAt).TotalMinutes) > TimelineBuilder.DocTimeGap.TotalMinutes;
+
+        var request = new MatchRequest(
+            mediaId, companyId, vehicleId,
+            late ? docAt!.Value : ev.FirstAt,
+            media.CapturedAt,
+            late ? null : ev.CentreLat,
+            late ? null : ev.CentreLng,
+            late ? null : ev.PlaceText,
+            ev.ReviewReason ?? "Asked by TransLog from the Timeline check page.",
+            ExcludeEventId: ev.Id);
+
+        MatchResult result;
+        try
+        {
+            result = await matcher.MatchAsync(request, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            result = new MatchResult(false, MatchDecision.Unsure, null, null, null, null, AiFailure.Provider, ex.Message);
+        }
+
+        await OnGetAsync();
+        MinConfidence = Math.Clamp(await db.GetDoubleSettingAsync(SettingKeys.MatchMinConfidence, SettingKeys.DefaultMatchMinConfidence), 0, 1);
+        Asked = result;
+        AskedEventId = ev.Id;
+        return Page();
     }
 
     public async Task<IActionResult> OnPostRebuildAsync(int companyId, int vehicleId, CancellationToken ct)
