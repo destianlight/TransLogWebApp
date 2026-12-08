@@ -12,7 +12,7 @@
 @for (var i = 0; i < b.Events.Count; i++)
 {
     var e = b.Events[i];
-    var day = TimelineText.Day(e.FirstAt);
+    var day = TimelineText.Day(e.From);
     if (prevDay != day)
     {
         <div class="tl-tday">@TimelineText.DayHeading(day)</div>

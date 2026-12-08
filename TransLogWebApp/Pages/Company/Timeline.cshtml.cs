@@ -150,7 +150,7 @@ public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor ed
         {
             var made = await db.EventMedia.AsNoTracking()
                 .Where(l => l.MediaId == mediaId && l.Event!.CompanyId == cid)
-                .Select(l => new { l.EventId, l.Event!.FirstAt })
+                .Select(l => new { l.EventId, FirstAt = l.Event!.StartAt ?? l.Event!.FirstAt })
                 .FirstOrDefaultAsync(ct);
             if (made is not null)
                 return Redirect(ReturnUrl(made.EventId, made.FirstAt));
@@ -174,7 +174,7 @@ public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor ed
             DriverId = null;
 
         var at = await db.Events.AsNoTracking().Where(e => e.Id == jumpTo && e.CompanyId == companyId)
-            .Select(e => (DateTime?)e.FirstAt).FirstOrDefaultAsync();
+            .Select(e => (DateTime?)(e.StartAt ?? e.FirstAt)).FirstOrDefaultAsync();
         var error = await action(companyId, userId, User.GetFullName());
         if (error is null)
             TempData["Message"] = done;
@@ -183,7 +183,7 @@ public class TimelineModel(AppDbContext db, TimelineFeed feed, TimelineEditor ed
 
         // The event may have moved in time (times changed): look again.
         var after = await db.Events.AsNoTracking().Where(e => e.Id == jumpTo && e.CompanyId == companyId)
-            .Select(e => (DateTime?)e.FirstAt).FirstOrDefaultAsync();
+            .Select(e => (DateTime?)(e.StartAt ?? e.FirstAt)).FirstOrDefaultAsync();
         return Redirect(ReturnUrl(jumpTo, after ?? at));
     }
 

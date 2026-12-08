@@ -58,7 +58,7 @@ public sealed record FeedQuery(int CompanyId, int? VehicleId, int? DriverId, boo
 /// <summary>
 /// Part 8c: loads the timeline feed, newest event first, in batches of <see cref="BatchSize"/>. The batch fetches one event
 /// more than it shows, so the card between the last event shown and the first of the next batch can be worked out.
-/// The cursor is the first event of the next batch (its FirstAt ticks and id).
+/// The cursor is the first event of the next batch (its start, else first item time, in ticks, and its id).
 /// </summary>
 public class TimelineFeed(AppDbContext db)
 {
@@ -87,16 +87,17 @@ public class TimelineFeed(AppDbContext db)
         {
             var at = cursor.At;
             var id = cursor.Id;
-            events = events.Where(e => e.FirstAt < at || (e.FirstAt == at && e.Id <= id));
+            events = events.Where(e => (e.StartAt ?? e.FirstAt) < at || ((e.StartAt ?? e.FirstAt) == at && e.Id <= id));
         }
         else if (q.Day is DateOnly day)
         {
             var end = Sast.DayStartUtc(day.AddDays(1));
-            events = events.Where(e => e.FirstAt < end);
+            events = events.Where(e => (e.StartAt ?? e.FirstAt) < end);
         }
 
         var rows = await events
-            .OrderByDescending(e => e.FirstAt).ThenByDescending(e => e.Id)
+            // 8c1: by when it started (the office may set a start far from its photos' time), else its first photo.
+            .OrderByDescending(e => e.StartAt ?? e.FirstAt).ThenByDescending(e => e.Id)
             .Take(BatchSize + 1)
             .Select(e => new
             {
@@ -248,7 +249,7 @@ public class TimelineFeed(AppDbContext db)
         }
 
         var shownEvents = list.Take(BatchSize).ToList();
-        var next = more ? Cursor(list[BatchSize].FirstAt, list[BatchSize].Id) : null;
+        var next = more ? Cursor(list[BatchSize].From, list[BatchSize].Id) : null;
         return new FeedBatch(shownEvents, gaps, next, showGaps);
     }
 
