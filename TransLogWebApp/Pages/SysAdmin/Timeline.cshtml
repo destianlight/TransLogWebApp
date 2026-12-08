@@ -1,0 +1,232 @@
+@page "/sysadmin/timeline"
+@model TransLogWebApp.Pages.SysAdmin.TimelineModel
+@using TransLogWebApp.Ai
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Timeline check";
+    ViewData["Area"] = "sysadmin";
+    var s = Model.State;
+    string Sa(DateTime? utc) => utc is DateTime t ? Sast.FromUtc(t).ToString("yyyy-MM-dd HH:mm") : "-";
+    string Src(TimeSource source) => source switch
+    {
+        TimeSource.Gps => "GPS",
+        TimeSource.Marker => "marker",
+        TimeSource.NextEvent => "next event",
+        TimeSource.Office => "office",
+        TimeSource.Media => "item",
+        _ => "",
+    };
+    string Badge(EventStatus status) => status switch
+    {
+        EventStatus.Open => "text-bg-success",
+        EventStatus.Review => "text-bg-warning",
+        _ => "text-bg-secondary",
+    };
+    string Length(DateTime? start, DateTime? end)
+    {
+        if (start is not DateTime a || end is not DateTime b || b < a)
+            return "";
+        var span = b - a;
+        return span.TotalHours >= 1 ? $"{(int)span.TotalHours} h {span.Minutes} min" : $"{(int)span.TotalMinutes} min";
+    }
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <h1 class="tl-h2 mb-2">Timeline check</h1>
+        <p class="text-body-secondary mb-3">
+            Events the timeline built from the analysed photos and the vehicle and trailer changes, per vehicle, newest
+            first. A plain check for TransLog until the real timeline screens are built.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+        @if (s.LastError is string workerError)
+        {
+            <div class="alert alert-danger"><strong>Last look failed:</strong> @workerError</div>
+        }
+
+        <div class="d-flex flex-wrap gap-3 mb-4">
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Items to place</div>
+                <div class="fw-semibold">@Model.WaitingItems</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Events</div>
+                <div class="fw-semibold">@Model.TotalEvents</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Open</div>
+                <div class="fw-semibold">@Model.OpenEvents</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">For review</div>
+                <div class="fw-semibold @(Model.ReviewEvents > 0 ? "text-warning" : "")">@Model.ReviewEvents</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Worker last looked</div>
+                <div class="fw-semibold">@(s.LastLookAt is DateTime look ? $"{Sast.FromUtc(look):HH:mm:ss} ({s.LastLookItems} placed)" : "not yet")</div>
+            </div>
+            <form method="post" asp-page-handler="Wake" class="align-self-center">
+                <input type="hidden" name="CompanyId" value="@Model.CompanyId" />
+                <input type="hidden" name="VehicleId" value="@Model.VehicleId" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary px-3"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-repeat"></use></svg> Look now</button>
+            </form>
+        </div>
+
+        <form method="get" class="row g-2 align-items-end mb-4">
+            <div class="col-12 col-md-5">
+                <label class="form-label small mb-1" for="companyId">Company</label>
+                <select class="form-select" id="companyId" name="companyId" onchange="this.form.vehicleId && (this.form.vehicleId.value = ''); this.form.submit()">
+                    <option value="">Pick a company</option>
+                    @foreach (var c in Model.Companies)
+                    {
+                        <option value="@c.Id" selected="@(c.Id == Model.CompanyId)">@c.Name</option>
+                    }
+                </select>
+            </div>
+            @if (Model.CompanyId is not null)
+            {
+                <div class="col-12 col-md-5">
+                    <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
+                    <select class="form-select" id="vehicleId" name="vehicleId" onchange="this.form.submit()">
+                        <option value="">Pick a vehicle</option>
+                        @foreach (var v in Model.Vehicles)
+                        {
+                            <option value="@v.Id" selected="@(v.Id == Model.VehicleId)">@v.Name (@v.Events)</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-primary w-100">Show</button>
+            </div>
+        </form>
+
+        @if (Model.VehicleName is string vehicleName)
+        {
+            <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+                <h2 class="h5 mb-0">@vehicleName</h2>
+                <form method="post" asp-page-handler="Rebuild">
+                    <input type="hidden" name="companyId" value="@Model.CompanyId" />
+                    <input type="hidden" name="vehicleId" value="@Model.VehicleId" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger px-3" onclick="return confirm('Throw away this vehicle\'s events (not the ones the office corrected) and build them again from its items?');">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-counterclockwise"></use></svg> Rebuild timeline
+                    </button>
+                </form>
+            </div>
+
+            @if (Model.Events.Count == 0)
+            {
+                <p class="text-body-secondary">No events yet.</p>
+            }
+            else
+            {
+                @for (var i = 0; i < Model.Events.Count; i++)
+                {
+                    var e = Model.Events[i];
+                    <div class="tl-card mb-2">
+                        <div class="d-flex flex-wrap gap-2 align-items-baseline justify-content-between">
+                            <div>
+                                <span class="fw-semibold">@e.Type</span>
+                                <span class="badge @Badge(e.Status) ms-1">@e.Status</span>
+                                @if (e.IsLocked)
+                                {
+                                    <span class="badge text-bg-info ms-1">Locked</span>
+                                }
+                                <span class="small text-body-secondary ms-2">#@e.Id · @e.Driver</span>
+                            </div>
+                            <div class="small">
+                                @if (e.IsMoment)
+                                {
+                                    <span>@Sa(e.StartAt)</span>
+                                }
+                                else
+                                {
+                                    <span>@Sa(e.StartAt) <span class="text-body-secondary">(@Src(e.StartSource))</span></span>
+                                    <span> – </span>
+                                    <span>@(e.EndAt is null ? "open" : Sa(e.EndAt)) @if (e.EndAt is not null) { <span class="text-body-secondary">(@Src(e.EndSource))</span> }</span>
+                                    @if (Length(e.StartAt, e.EndAt) is { Length: > 0 } len)
+                                    {
+                                        <span class="text-body-secondary"> · @len</span>
+                                    }
+                                }
+                            </div>
+                        </div>
+                        <div class="small text-body-secondary">
+                            @(e.Place ?? (e.Lat is double lat && e.Lng is double lng ? $"{lat:0.00000}, {lng:0.00000}" : "No GPS"))
+                        </div>
+                        @if (e.ReviewReason is string reason)
+                        {
+                            <div class="small text-warning-emphasis mt-1"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg> @reason</div>
+                        }
+                        <ul class="small mb-0 mt-2 ps-3">
+                            @foreach (var item in e.Items)
+                            {
+                                <li>
+                                    @Sa(item.CapturedAt) ·
+                                    @if (item.Kind == MediaKind.Marker)
+                                    {
+                                        <span>@(item.Text ?? "Marker")</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@item.Kind.ToString().ToLowerInvariant() @item.MediaId</span>
+                                        @if (item.What is string what)
+                                        {
+                                            <span class="text-body-secondary">(@what)</span>
+                                        }
+                                    }
+                                    @if (item.Method != MatchMethod.Rule)
+                                    {
+                                        <span class="badge text-bg-light">@item.Method</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+
+                    @* Gap to the older event below: time and straight-line distance (the real segment card comes in 8c). *@
+                    @if (i + 1 < Model.Events.Count)
+                    {
+                        var older = Model.Events[i + 1];
+                        var gapFrom = older.EndAt ?? older.LastAt;
+                        var to = e.StartAt ?? e.FirstAt;
+                        var gap = Length(gapFrom, to);
+                        var km = older.Lat is double a1 && older.Lng is double b1 && e.Lat is double a2 && e.Lng is double b2
+                            ? TransLogWebApp.Timeline.Geo.Metres(a1, b1, a2, b2) / 1000
+                            : (double?)null;
+                        <div class="small text-body-secondary text-center my-1">
+                            ↑ @(gap.Length > 0 ? gap : "-")@(km is double k ? $" · {k:0.0} km straight line" : "")
+                        </div>
+                    }
+                }
+            }
+
+            <details class="mt-4">
+                <summary class="small fw-semibold mb-2">Decisions (last @TransLogWebApp.Pages.SysAdmin.TimelineModel.LogLimit)</summary>
+                <table class="table table-sm small align-middle">
+                    <thead><tr><th>When</th><th>Action</th><th>Event</th><th>Item</th><th>Note</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in Model.Log)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@Sa(l.At)</td>
+                                <td>@l.Action</td>
+                                <td>@(l.EventId is long ev ? $"#{ev}" : "-")</td>
+                                <td>@(l.MediaId?.ToString() ?? "-")</td>
+                                <td>@l.Note</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+    </div>
+</section>

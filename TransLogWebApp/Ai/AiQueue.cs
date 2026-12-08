@@ -87,7 +87,7 @@ public sealed class AiQueueState
 /// oldest capture first. A failure that is the photo's own fault (bad answer, error) is tried again later, up to
 /// MaxTries; a refused photo fails at once; a provider failure pauses the queue and costs the photo nothing.
 /// </summary>
-public class AiQueue(AppDbContext db, PhotoJob photos, AiQueueState state, ILogger<AiQueue> log)
+public class AiQueue(AppDbContext db, PhotoJob photos, AiQueueState state, TransLogWebApp.Timeline.TimelineState timeline, ILogger<AiQueue> log)
 {
     /// <summary>"true" = the AI looks at new photos.</summary>
     public const string EnabledKey = "Ai.Enabled";
@@ -295,6 +295,10 @@ public class AiQueue(AppDbContext db, PhotoJob photos, AiQueueState state, ILogg
                 break;
         }
         await db.SaveChangesAsync(CancellationToken.None);
+
+        // Part 8a: a finished photo (done, failed or skipped) may let the timeline place this vehicle's next items.
+        if (job.State != MediaJobState.Waiting)
+            timeline.Wake();
 
         if (job.State == MediaJobState.Failed)
             await db.Media.Where(m => m.Id == job.MediaId && m.Status == MediaStatus.New)

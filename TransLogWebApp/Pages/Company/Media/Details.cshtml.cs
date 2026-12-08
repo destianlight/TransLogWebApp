@@ -105,7 +105,7 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
         await LoadAiAsync(item.Id);
 
         // Next and previous in the same order as the list (newest first).
-        var all = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId);
+        var all = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId && m.Kind != MediaKind.Marker);
         NewerId = await all
             .Where(m => m.CapturedAt > item.CapturedAt || (m.CapturedAt == item.CapturedAt && m.Id > item.Id))
             .OrderBy(m => m.CapturedAt).ThenBy(m => m.Id)

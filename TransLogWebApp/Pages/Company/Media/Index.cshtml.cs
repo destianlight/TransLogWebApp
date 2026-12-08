@@ -51,7 +51,8 @@ public class IndexModel(AppDbContext db, MediaStorage storage, ILogger<IndexMode
         if (PageNo < 1)
             PageNo = 1;
 
-        var q = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId);
+        // Part 8a: markers (vehicle and trailer changes, swipes) are timeline items, not media to look at.
+        var q = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId && m.Kind != MediaKind.Marker);
         if (Kind is MediaKind kind)
             q = q.Where(m => m.Kind == kind);
         if (DriverId is int d)
@@ -91,14 +92,14 @@ public class IndexModel(AppDbContext db, MediaStorage storage, ILogger<IndexMode
 
         // Only drivers and vehicles that have sent something.
         Drivers = await db.Media.AsNoTracking()
-            .Where(m => m.CompanyId == companyId)
+            .Where(m => m.CompanyId == companyId && m.Kind != MediaKind.Marker)
             .Select(m => new { m.DriverId, m.Driver!.FullName })
             .Distinct()
             .OrderBy(x => x.FullName)
             .Select(x => new SelectListItem(x.FullName, x.DriverId.ToString()))
             .ToListAsync();
         Vehicles = await db.Media.AsNoTracking()
-            .Where(m => m.CompanyId == companyId && m.VehicleId != null)
+            .Where(m => m.CompanyId == companyId && m.VehicleId != null && m.Kind != MediaKind.Marker)
             .Select(m => new { Id = m.VehicleId!.Value, m.Vehicle!.RegistrationNo })
             .Distinct()
             .OrderBy(x => x.RegistrationNo)

@@ -72,6 +72,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<CheckAnswer> CheckAnswers => Set<CheckAnswer>();
 
+    public DbSet<Event> Events => Set<Event>();
+
+    public DbSet<EventMedia> EventMedia => Set<EventMedia>();
+
+    public DbSet<EventLog> EventLogs => Set<EventLog>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -182,6 +188,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // GPS upgrade: the item points at its fixes in the GPS log.
             m.HasOne<GpsFix>().WithMany().HasForeignKey(x => x.CaptureGpsFixId).OnDelete(DeleteBehavior.Restrict);
             m.HasOne<GpsFix>().WithMany().HasForeignKey(x => x.ExifGpsFixId).OnDelete(DeleteBehavior.Restrict);
+            // Part 8a: the timeline worker looks for analysed items per vehicle.
+            m.HasIndex(x => new { x.VehicleId, x.Status });
         });
 
         // GPS upgrade: one log for all GPS. Many rows per vehicle per day, so the indexes follow the questions asked.
@@ -361,6 +369,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             c.HasOne(x => x.CompanyCheck).WithMany().HasForeignKey(x => x.CompanyCheckId).OnDelete(DeleteBehavior.Restrict);
             c.HasIndex(x => x.MediaId);
             c.HasIndex(x => x.CompanyCheckId);
+        });
+
+        // Part 8a: the event timeline. Events are derived from the media and can be rebuilt; the log keeps every decision.
+        b.Entity<Event>(e =>
+        {
+            e.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.EventType).WithMany().HasForeignKey(x => x.EventTypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.VehicleId, x.FirstAt });
+            e.HasIndex(x => new { x.VehicleId, x.Status });
+            e.HasIndex(x => new { x.DriverId, x.FirstAt });
+            e.HasIndex(x => new { x.CompanyId, x.FirstAt });
+        });
+
+        b.Entity<EventMedia>(l =>
+        {
+            l.HasOne(x => x.Event).WithMany(x => x.Media).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
+            l.HasOne(x => x.Media).WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
+            l.HasIndex(x => x.MediaId).IsUnique();
+        });
+
+        b.Entity<EventLog>(l =>
+        {
+            l.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
+            l.HasIndex(x => new { x.VehicleId, x.CreatedAt });
+            l.HasIndex(x => x.MediaId);
         });
 
         b.Entity<LoginLog>(l =>

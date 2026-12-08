@@ -7,6 +7,28 @@ public enum MediaKind
     Video = 1,
     Voice = 2,
     Text = 3,
+
+    /// <summary>Part 8a: a system item, no file: a Stop or On my way swipe, or a vehicle or trailer change (see MarkerType).</summary>
+    Marker = 4,
+}
+
+/// <summary>Part 8a: what a Marker media item says. Stored as a number; never reorder.</summary>
+public enum MarkerType
+{
+    /// <summary>The driver swiped Stop (8d).</summary>
+    Stop = 0,
+
+    /// <summary>The driver swiped On my way (8d).</summary>
+    OnMyWay = 1,
+
+    /// <summary>A driver was linked to this vehicle: starts a Vehicle Change event.</summary>
+    VehicleOn = 2,
+
+    /// <summary>The driver left this vehicle (linked to another one, or unlinked): ends the open event.</summary>
+    VehicleOff = 3,
+
+    /// <summary>A trailer was hitched, unhitched or swapped on this vehicle: starts a Trailer Change event.</summary>
+    TrailerChange = 4,
 }
 
 /// <summary>Where the driver got the media. Stored as a number; never reorder.</summary>
@@ -134,6 +156,18 @@ public class Media
 
     /// <summary>GPS upgrade: the position written inside a gallery photo, in the GPS log. Empty when the photo had none (or no date with it).</summary>
     public long? ExifGpsFixId { get; set; }
+
+    /// <summary>Part 8a: what a Marker says. Empty for every other kind.</summary>
+    public MarkerType? MarkerType { get; set; }
+
+    /// <summary>Part 8a: a Marker's details as json (from and to vehicle, trailer or driver, made by driver or office).</summary>
+    public string? MarkerJson { get; set; }
+
+    /// <summary>
+    /// Part 8a: UTC, the time the timeline placed the item at (the photo's own time for a gallery photo, else CapturedAt).
+    /// Set when the item is put on the timeline; a rebuild uses it to find what to redo.
+    /// </summary>
+    public DateTime? TimelineAt { get; set; }
 }
 
 /// <summary>

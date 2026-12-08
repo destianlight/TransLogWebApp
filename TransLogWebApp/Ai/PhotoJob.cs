@@ -273,7 +273,9 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         }
         await db.SaveChangesAsync(ct);
 
-        await db.Media.Where(x => x.Id == m.Id && x.Status != MediaStatus.Matched)
+        // Part 8a: also a photo already on the timeline goes back to Analysed, so the timeline places it again
+        // with its new analysis (it rebuilds from the photo's time).
+        await db.Media.Where(x => x.Id == m.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, MediaStatus.Analysed), ct);
         await tx.CommitAsync(ct);
     }

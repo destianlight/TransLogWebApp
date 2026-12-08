@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Data;
+using TransLogWebApp.Timeline;
 
 namespace TransLogWebApp.Fleet;
 
@@ -112,25 +113,46 @@ public class TrailerLinkService(AppDbContext db)
             LinkedByUserId = actorId,
         });
         await db.SaveChangesAsync();
+
+        // Part 8a: a Trailer Change marker on this vehicle, and on the vehicle the trailer was taken from.
+        var trailerName = await Markers.TrailerNameAsync(db, trailerId);
+        var vehicleName = await Markers.VehicleNameAsync(db, vehicleId);
+        var swapped = mine is null ? "" : $" (unhitched {await Markers.TrailerNameAsync(db, mine.TrailerId)})";
+        await Markers.AddAsync(db, companyId, vehicleId, null, MarkerType.TrailerChange,
+            $"Trailer {trailerName} hitched to {vehicleName}{swapped}, {Markers.By(by)}.",
+            new { fromTrailerId = mine?.TrailerId, toTrailerId = (int?)trailerId, by = by.ToString() }, by, actorId, now);
+        if (theirs is not null)
+        {
+            await Markers.AddAsync(db, companyId, theirs.VehicleId, null, MarkerType.TrailerChange,
+                $"Trailer {trailerName} moved to {vehicleName}, {Markers.By(by)}.",
+                new { fromTrailerId = (int?)trailerId, toTrailerId = (int?)null, movedToVehicleId = vehicleId, by = by.ToString() }, by, actorId, now);
+        }
+        await db.SaveChangesAsync();
         await tx.CommitAsync();
 
         return new TrailerLinkOutcome(TrailerLinkResult.Linked);
     }
 
     /// <summary>Closes the vehicle's open trailer link. False when there was none.</summary>
-    public async Task<bool> UnlinkVehicleAsync(int companyId, int vehicleId, int? actorId) =>
-        await CloseAsync(await db.VehicleTrailerLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.VehicleId == vehicleId && l.UnlinkedAt == null), actorId);
+    public async Task<bool> UnlinkVehicleAsync(int companyId, int vehicleId, int? actorId, LinkSource by = LinkSource.Company) =>
+        await CloseAsync(await db.VehicleTrailerLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.VehicleId == vehicleId && l.UnlinkedAt == null), actorId, by);
 
     /// <summary>Closes the trailer's open link. False when there was none.</summary>
-    public async Task<bool> UnlinkTrailerAsync(int companyId, int trailerId, int? actorId) =>
-        await CloseAsync(await db.VehicleTrailerLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.TrailerId == trailerId && l.UnlinkedAt == null), actorId);
+    public async Task<bool> UnlinkTrailerAsync(int companyId, int trailerId, int? actorId, LinkSource by = LinkSource.Company) =>
+        await CloseAsync(await db.VehicleTrailerLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.TrailerId == trailerId && l.UnlinkedAt == null), actorId, by);
 
-    private async Task<bool> CloseAsync(VehicleTrailerLink? link, int? actorId)
+    private async Task<bool> CloseAsync(VehicleTrailerLink? link, int? actorId, LinkSource by)
     {
         if (link is null)
             return false;
-        link.UnlinkedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        link.UnlinkedAt = now;
         link.UnlinkedByUserId = actorId;
+
+        // Part 8a: unhitching is a Trailer Change on the timeline. Saved together with the link.
+        await Markers.AddAsync(db, link.CompanyId, link.VehicleId, null, MarkerType.TrailerChange,
+            $"Trailer {await Markers.TrailerNameAsync(db, link.TrailerId)} unhitched from {await Markers.VehicleNameAsync(db, link.VehicleId)}, {Markers.By(by)}.",
+            new { fromTrailerId = (int?)link.TrailerId, toTrailerId = (int?)null, by = by.ToString() }, by, actorId, now);
         await db.SaveChangesAsync();
         return true;
     }

@@ -24,7 +24,7 @@
                 <label class="form-label small mb-1" for="kind">Type</label>
                 <select class="form-select" id="kind" name="kind">
                     <option value="">All types</option>
-                    @foreach (var k in Enum.GetValues<MediaKind>())
+                    @foreach (var k in Enum.GetValues<MediaKind>().Where(x => x != MediaKind.Marker))
                     {
                         <option value="@k" selected="@(k == Model.Kind)">@k</option>
                     }

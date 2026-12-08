@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Data;
 using TransLogWebApp.Security;
+using TransLogWebApp.Timeline;
 
 namespace TransLogWebApp.Fleet;
 
@@ -91,25 +92,46 @@ public class LinkService(AppDbContext db)
             LinkedByUserId = actorId,
         });
         await db.SaveChangesAsync();
+
+        // Part 8a: the change goes on the timeline as markers (the old vehicle loses its driver, the new one gets him).
+        var newName = await Markers.VehicleNameAsync(db, vehicleId);
+        if (mine is not null)
+        {
+            var oldName = await Markers.VehicleNameAsync(db, mine.VehicleId);
+            await Markers.AddAsync(db, companyId, mine.VehicleId, driverId, MarkerType.VehicleOff,
+                $"Driver left {oldName} for {newName}, {Markers.By(by)}.",
+                new { driverId, toVehicleId = vehicleId, by = by.ToString() }, by, actorId, now);
+        }
+        var was = mine is null ? "" : $" (was on {await Markers.VehicleNameAsync(db, mine.VehicleId)})";
+        await Markers.AddAsync(db, companyId, vehicleId, driverId, MarkerType.VehicleOn,
+            $"Driver linked to {newName}{was}, {Markers.By(by)}.",
+            new { driverId, fromVehicleId = mine?.VehicleId, previousDriverId = theirs?.DriverId, by = by.ToString() }, by, actorId, now);
+        await db.SaveChangesAsync();
         await tx.CommitAsync();
 
         return new LinkOutcome(LinkResult.Linked);
     }
 
     /// <summary>Closes the driver's open link. False when there was none.</summary>
-    public async Task<bool> UnlinkDriverAsync(int companyId, int driverId, int? actorId) =>
-        await CloseAsync(await db.DriverVehicleLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.DriverId == driverId && l.UnlinkedAt == null), actorId);
+    public async Task<bool> UnlinkDriverAsync(int companyId, int driverId, int? actorId, LinkSource by = LinkSource.Company) =>
+        await CloseAsync(await db.DriverVehicleLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.DriverId == driverId && l.UnlinkedAt == null), actorId, by);
 
     /// <summary>Closes the vehicle's open link. False when there was none.</summary>
-    public async Task<bool> UnlinkVehicleAsync(int companyId, int vehicleId, int? actorId) =>
-        await CloseAsync(await db.DriverVehicleLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.VehicleId == vehicleId && l.UnlinkedAt == null), actorId);
+    public async Task<bool> UnlinkVehicleAsync(int companyId, int vehicleId, int? actorId, LinkSource by = LinkSource.Company) =>
+        await CloseAsync(await db.DriverVehicleLinks.FirstOrDefaultAsync(l => l.CompanyId == companyId && l.VehicleId == vehicleId && l.UnlinkedAt == null), actorId, by);
 
-    private async Task<bool> CloseAsync(DriverVehicleLink? link, int? actorId)
+    private async Task<bool> CloseAsync(DriverVehicleLink? link, int? actorId, LinkSource by)
     {
         if (link is null)
             return false;
-        link.UnlinkedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        link.UnlinkedAt = now;
         link.UnlinkedByUserId = actorId;
+
+        // Part 8a: the vehicle loses its driver on the timeline. Saved together with the link.
+        await Markers.AddAsync(db, link.CompanyId, link.VehicleId, link.DriverId, MarkerType.VehicleOff,
+            $"Driver unlinked from {await Markers.VehicleNameAsync(db, link.VehicleId)}, {Markers.By(by)}.",
+            new { driverId = link.DriverId, toVehicleId = (int?)null, by = by.ToString() }, by, actorId, now);
         await db.SaveChangesAsync();
         return true;
     }

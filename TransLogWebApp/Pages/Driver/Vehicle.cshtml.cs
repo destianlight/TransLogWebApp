@@ -90,7 +90,7 @@ public class VehicleModel(AppDbContext db, LinkService links, TrailerLinkService
             return RedirectToPage();
         }
 
-        TempData["Message"] = await links.UnlinkDriverAsync(_companyId, _userId, _userId) ? "You no longer have a vehicle." : "You had no vehicle.";
+        TempData["Message"] = await links.UnlinkDriverAsync(_companyId, _userId, _userId, LinkSource.Driver) ? "You no longer have a vehicle." : "You had no vehicle.";
         return RedirectToPage();
     }
 
@@ -156,7 +156,7 @@ public class VehicleModel(AppDbContext db, LinkService links, TrailerLinkService
             return RedirectToPage();
         }
 
-        TempData["Message"] = await trailerLinks.UnlinkVehicleAsync(_companyId, vehicleId, _userId)
+        TempData["Message"] = await trailerLinks.UnlinkVehicleAsync(_companyId, vehicleId, _userId, LinkSource.Driver)
             ? "The trailer is unhitched."
             : "Your vehicle had no trailer.";
         return RedirectToPage();

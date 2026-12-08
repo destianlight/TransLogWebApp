@@ -73,7 +73,7 @@ public static class MediaEndpoints
 
             var since = DateTime.UtcNow.AddDays(-7);
             var rows = await db.Media.AsNoTracking()
-                .Where(m => m.DriverId == userId && m.CompanyId == companyId && m.CapturedAt >= since)
+                .Where(m => m.DriverId == userId && m.CompanyId == companyId && m.CapturedAt >= since && m.Kind != MediaKind.Marker)
                 .OrderByDescending(m => m.CapturedAt)
                 .Take(200)
                 .Select(m => new

@@ -189,6 +189,10 @@ builder.Services.AddScoped<TransLogWebApp.Ai.PhotoAnalyser>();
 builder.Services.AddScoped<TransLogWebApp.Ai.PhotoJob>();
 builder.Services.AddScoped<TransLogWebApp.Ai.AiQueue>();
 builder.Services.AddHostedService<TransLogWebApp.Ai.AiWorker>();
+// Part 8a: the event timeline.
+builder.Services.AddSingleton<TransLogWebApp.Timeline.TimelineState>();
+builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineBuilder>();
+builder.Services.AddHostedService<TransLogWebApp.Timeline.TimelineWorker>();
 
 var app = builder.Build();
 
