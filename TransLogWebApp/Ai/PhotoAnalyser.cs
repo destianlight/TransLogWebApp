@@ -18,7 +18,17 @@ public sealed record PhotoHints(
 /// The outcome for one photo. Json is the extractor's answer with "kind" and "router" added and the event fall-backs
 /// filled in. Failure tells the caller what to do (BadAnswer / Refused: the item's fault; Provider: try again later).
 /// </summary>
-public sealed record PhotoResult(bool Ok, string? Json, string? Kind, string? DocType, AiFailure Failure = AiFailure.None, string? Error = null);
+public sealed record PhotoResult(bool Ok, string? Json, string? Kind, string? DocType, AiFailure Failure = AiFailure.None, string? Error = null)
+{
+    /// <summary>Part 7a3: every AI call made for this photo (also on failure), for the totals on the analysis.</summary>
+    public IReadOnlyList<AiCall> Calls { get; init; } = [];
+
+    /// <summary>Part 7a3: the prompt versions used, "media.classify v2, media.extract.scene v1".</summary>
+    public string? Prompts { get; init; }
+
+    /// <summary>Part 7a3: the provider used (empty when none was ready).</summary>
+    public AiProvider? Provider { get; init; }
+}
 
 /// <summary>
 /// Routing + specialised extraction. Call 1 (media.classify) looks at the photo only and says document (with its type),
@@ -37,12 +47,19 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
     public async Task<PhotoResult> AnalyseAsync(byte[] photo, PhotoHints hints, int? companyId = null, long? mediaId = null,
         CancellationToken ct = default)
     {
+        var calls = new List<AiCall>();
+        var used = new List<string>();
         var provider = await providers.GlobalAsync(ct);
         if (provider is null)
             return Fail(AiFailure.Provider, "No AI provider is ready (none is global, it is switched off or it has no key).");
         var (client, problem) = providers.ClientFor(provider);
         if (client is null)
             return Fail(AiFailure.Provider, problem ?? "No AI client.");
+
+        // Part 7a3: every result carries the calls made so far, the prompt versions and the provider.
+        PhotoResult Fail(AiFailure failure, string? error) =>
+            new(false, null, null, null, failure, error) { Calls = calls, Prompts = Used(), Provider = provider };
+        string? Used() => used.Count == 0 ? null : string.Join(", ", used);
 
         var image = new AiImage(photo, DeepSeekClient.PhotoMime(photo));
         var docTypes = await AiPromptText.ActiveDocTypesAsync(db);
@@ -55,8 +72,9 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
         {
             ["DocTypeList"] = AiPromptText.DocTypeListText(docTypes),
         });
+        used.Add($"{routerPrompt.Key} v{routerPrompt.Version}");
         var routed = await AskAsync(client, provider, routerPrompt, routerText, "Classify this photo.", image,
-            RouterMaxTokens, companyId, mediaId, ct);
+            RouterMaxTokens, companyId, mediaId, calls, ct);
         if (!routed.Ok)
             return Fail(routed.Failure, routed.Error);
         var route = ReadRoute(routed.Json!, docTypes);
@@ -113,17 +131,18 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
 
         // ---- Call 2: the extractor ----
         var text = AiPromptText.Compose(prompt.Key, prompt.Text, values);
+        used.Add($"{prompt.Key} v{prompt.Version}");
         var answer = await AskAsync(client, provider, prompt, text, "Analyse this photo.", image,
-            ExtractMaxTokens, companyId, mediaId, ct);
+            ExtractMaxTokens, companyId, mediaId, calls, ct);
         if (!answer.Ok)
             return Fail(answer.Failure, answer.Error);
 
-        return Finish(answer.Json!, kind, def, routerNode, hints);
+        return Finish(answer.Json!, kind, def, routerNode, hints) with { Calls = calls, Prompts = Used(), Provider = provider };
     }
 
     /// <summary>One call, logged. A bad answer (empty, cut off, not json) is asked once more.</summary>
     private async Task<AiAnswer> AskAsync(IAiClient client, AiProvider provider, AiPrompt prompt, string system, string user,
-        AiImage image, int maxTokens, int? companyId, long? mediaId, CancellationToken ct)
+        AiImage image, int maxTokens, int? companyId, long? mediaId, List<AiCall> calls, CancellationToken ct)
     {
         AiAnswer answer;
         var attempt = 0;
@@ -132,7 +151,7 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
             attempt++;
             var started = DateTime.UtcNow;
             answer = await client.AskAsync(new AiRequest(system, user, new[] { image }, prompt.Think, maxTokens), ct);
-            await log.AddAsync(provider, prompt.Key, prompt.Version, prompt.Think, answer, started, companyId, mediaId, ct: ct);
+            calls.Add(await log.AddAsync(provider, prompt.Key, prompt.Version, prompt.Think, answer, started, companyId, mediaId, ct: ct));
         }
         while (answer.Failure == AiFailure.BadAnswer && attempt < 2);
         return answer;
@@ -201,8 +220,6 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
 
         return new PhotoResult(true, result.ToJsonString(), kind, def?.Key);
     }
-
-    private static PhotoResult Fail(AiFailure failure, string? error) => new(false, null, null, null, failure, error);
 
     private static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 

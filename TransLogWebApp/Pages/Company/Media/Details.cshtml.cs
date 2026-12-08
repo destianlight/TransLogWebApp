@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using TransLogWebApp.Ai;
 using TransLogWebApp.Capture;
 using TransLogWebApp.Data;
 using TransLogWebApp.Security;
@@ -36,6 +37,23 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
     public Info Item { get; private set; } = null!;
 
     public long? NewerId { get; private set; }
+
+    /// <summary>Part 7a3: the AI queue entry for this item (empty when it was never queued).</summary>
+    public MediaJob? Job { get; private set; }
+
+    /// <summary>Part 7a3: the current AI analysis. Costs are never shown here (TransLog only).</summary>
+    public MediaAnalysis? Analysis { get; private set; }
+
+    public Document? Doc { get; private set; }
+
+    /// <summary>The document's fields by the names of its type's definition, in definition order.</summary>
+    public List<(string Name, string Value)> DocFields { get; private set; } = [];
+
+    public string? DocTypeName { get; private set; }
+
+    public List<Reading> Readings { get; private set; } = [];
+
+    public List<CheckAnswer> Checks { get; private set; } = [];
 
     public long? OlderId { get; private set; }
 
@@ -84,6 +102,7 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
                 item = item with { ExifAddress = exifAddress };
         }
         Item = item;
+        await LoadAiAsync(item.Id);
 
         // Next and previous in the same order as the list (newest first).
         var all = db.Media.AsNoTracking().Where(m => m.CompanyId == companyId);
@@ -136,6 +155,35 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
         log.LogWarning("Media {Id} ({Kind}, driver {Driver}) deleted for good by user {User}.", id, m.Kind, m.DriverId, User.GetUserId());
         TempData["Message"] = $"Item {id} was deleted for good.";
         return Redirect(nextId is long next ? $"/company/media/{next}" : "/company/media");
+    }
+
+    /// <summary>Part 7a3: what the AI found for this item.</summary>
+    private async Task LoadAiAsync(long mediaId)
+    {
+        Job = await db.MediaJobs.AsNoTracking().FirstOrDefaultAsync(j => j.MediaId == mediaId && j.JobType == MediaJobType.Analyse);
+        Analysis = await db.MediaAnalyses.AsNoTracking().FirstOrDefaultAsync(a => a.MediaId == mediaId && a.IsCurrent);
+        if (Analysis is null)
+            return;
+
+        Doc = await db.Documents.AsNoTracking().Include(d => d.Lines)
+            .Where(d => d.MediaAnalysisId == Analysis.Id).OrderBy(d => d.DocIndex).FirstOrDefaultAsync();
+        if (Doc is not null)
+        {
+            Doc.Lines = Doc.Lines.OrderBy(l => l.LineNo).ToList();
+            var type = Doc.DocumentTypeId is int typeId
+                ? await db.DocumentTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == typeId)
+                : null;
+            DocTypeName = type?.Name ?? Doc.DocType;
+            // Slots are never given to another field, so today's definition labels older documents too.
+            var def = type is null ? null : DocTypeDefinitions.Parse(type.Definition, out _);
+            foreach (var f in def?.Fields ?? new List<DocField>())
+            {
+                if (DocumentSlots.Show(DocumentSlots.Get(Doc, f.Slot)) is string value)
+                    DocFields.Add((f.Name, value));
+            }
+        }
+        Readings = await db.Readings.AsNoTracking().Where(r => r.MediaAnalysisId == Analysis.Id).OrderBy(r => r.Seq).ToListAsync();
+        Checks = await db.CheckAnswers.AsNoTracking().Where(c => c.MediaAnalysisId == Analysis.Id).OrderBy(c => c.Id).ToListAsync();
     }
 
     /// <summary>A Google Maps link for a position (opens the Maps app on a phone).</summary>

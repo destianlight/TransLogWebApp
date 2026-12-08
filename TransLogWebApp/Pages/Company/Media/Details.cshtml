@@ -171,6 +171,114 @@
                     <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> GPS log for that day
                 </a>
 
+                @* Part 7a3: what the AI found (no costs here: TransLog only). *@
+                @if (m.Kind == MediaKind.Photo)
+                {
+                    var an = Model.Analysis;
+                    <div class="tl-card mt-4">
+                        <h2 class="h6 mb-2"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cpu"></use></svg> AI</h2>
+                        @if (an is null)
+                        {
+                            var aiNote = Model.Job?.State switch
+                            {
+                                null => "Not analysed (the AI was off when this photo arrived).",
+                                MediaJobState.Waiting => "Waiting for the AI.",
+                                MediaJobState.Running => "The AI is looking at it now.",
+                                MediaJobState.Skipped => "Not analysed: " + Model.Job?.LastError,
+                                _ => "The AI could not read this photo.",
+                            };
+                            <p class="small text-body-secondary mb-0">@aiNote</p>
+                        }
+                        else
+                        {
+                            <div class="mb-2">
+                                <span class="badge text-bg-light border">@(an.Kind == "document" ? (Model.DocTypeName ?? "Document") : an.Kind == "reading" ? "Reading" : "Scene")</span>
+                                @if (an.TopEventHint is string ev)
+                                {
+                                    <span class="badge text-bg-info">@ev</span>
+                                }
+                                @if (an.NeedsReview)
+                                {
+                                    <span class="badge text-bg-warning">Check this</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(an.Summary))
+                            {
+                                <p class="mb-2">@an.Summary</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(an.Description) && an.Description != an.Summary)
+                            {
+                                <p class="small text-body-secondary mb-2">@an.Description</p>
+                            }
+                            @if (an.EventTime is not null || an.EventPlace is not null)
+                            {
+                                <p class="small mb-2">
+                                    @(an.EventTime is DateTime et ? et.ToString("yyyy-MM-dd HH:mm") : "")@(an.EventTime is not null && an.EventPlace is not null ? " · " : "")@an.EventPlace
+                                </p>
+                            }
+                            @if (an.NeedsReview && an.ReviewReasons is string why)
+                            {
+                                <div class="alert alert-warning small py-2 mb-2" style="white-space: pre-line">@why</div>
+                            }
+
+                            @if (Model.DocFields.Count > 0)
+                            {
+                                <table class="table table-sm small align-middle mb-2">
+                                    <tbody>
+                                        @foreach (var f in Model.DocFields)
+                                        {
+                                            <tr><th class="fw-normal text-body-secondary">@f.Name</th><td>@f.Value</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            @if (Model.Doc is { Lines.Count: > 0 } doc)
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm small align-middle mb-2">
+                                        <thead><tr><th>Item</th><th>Category</th><th class="text-end">Qty</th><th class="text-end">Price</th><th class="text-end">Total</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var l in doc.Lines)
+                                            {
+                                                <tr>
+                                                    <td>@l.Description</td>
+                                                    <td>@l.Category</td>
+                                                    <td class="text-end text-nowrap">@(l.Qty?.ToString("0.###", inv)) @l.Unit</td>
+                                                    <td class="text-end">@(l.UnitPrice?.ToString("0.00##", inv))</td>
+                                                    <td class="text-end">@(l.LineTotal?.ToString("0.00", inv))</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            @if (Model.Readings.Count > 0)
+                            {
+                                <table class="table table-sm small align-middle mb-2">
+                                    <tbody>
+                                        @foreach (var r in Model.Readings)
+                                        {
+                                            <tr><th class="fw-normal text-body-secondary">@r.ReadingType</th><td>@(r.Value?.ToString("0.###", inv)) @r.Unit</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            @if (Model.Checks.Count > 0)
+                            {
+                                <ul class="list-unstyled small mb-0">
+                                    @foreach (var c in Model.Checks)
+                                    {
+                                        <li class="mb-1">
+                                            <span class="badge @(c.Answer == CheckResult.Yes ? "text-bg-success" : c.Answer == CheckResult.No ? "text-bg-danger" : "text-bg-secondary")">@c.Answer</span>
+                                            @c.Question
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+                }
+
                 @if (Model.CanDelete)
                 {
                     @* For now (to be replaced later): delete for good. *@

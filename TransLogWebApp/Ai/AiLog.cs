@@ -39,8 +39,13 @@ public class AiLog(IServiceScopeFactory scopes)
             UserId = userId,
         };
 
-        // Cost: the price row of the provider's configured model at the time of the call.
-        if (await AiPricing.FindAsync(db, provider.Id, provider.Model, startedUtc) is AiPrice price)
+        // Cost: the price row of the model the provider says it used (a prompt may choose its own model, part 7a3), else
+        // the provider's configured model, at the time of the call.
+        AiPrice? price = null;
+        if (!string.IsNullOrWhiteSpace(answer.Model) && !string.Equals(answer.Model, provider.Model, StringComparison.Ordinal))
+            price = await AiPricing.FindAsync(db, provider.Id, answer.Model, startedUtc);
+        price ??= await AiPricing.FindAsync(db, provider.Id, provider.Model, startedUtc);
+        if (price is not null)
         {
             var rate = await AiPricing.UsdToZarAsync(db);
             var cost = AiPricing.Cost(price, answer.Tokens, startedUtc, rate);

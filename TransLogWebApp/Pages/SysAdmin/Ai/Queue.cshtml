@@ -1,0 +1,302 @@
+@page "/sysadmin/ai/queue"
+@model TransLogWebApp.Pages.SysAdmin.Ai.QueueModel
+@using TransLogWebApp.Ai
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "AI queue";
+    ViewData["Area"] = "sysadmin";
+    var s = Model.State;
+    string Sa(DateTime? utc) => utc is DateTime t ? Sast.FromUtc(t).ToString("yyyy-MM-dd HH:mm") : "-";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <h1 class="tl-h2 mb-2">AI queue</h1>
+        <p class="text-body-secondary mb-3">
+            Photos waiting for the AI, one at a time, oldest capture first. Each photo is two calls: the classifier, then one
+            extractor. Costs are estimates (see the <a href="/sysadmin/ai/log">AI log</a>) and are shown to TransLog only.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        @* The switch *@
+        <div class="tl-card mb-3 d-flex flex-wrap gap-3 align-items-center justify-content-between">
+            <div>
+                <div class="h5 mb-1">
+                    @if (Model.On)
+                    {
+                        <span class="badge text-bg-success">AI on</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-secondary">AI off</span>
+                    }
+                </div>
+                <div class="small text-body-secondary">
+                    @if (Model.On)
+                    {
+                        <span>New photos are analysed. Switched on @Sa(Model.StartAt).</span>
+                    }
+                    else
+                    {
+                        <span>No new photos are queued. Photos already waiting stay in the queue.</span>
+                    }
+                </div>
+            </div>
+            <form method="post" asp-page-handler="Switch">
+                @if (Model.On)
+                {
+                    <button type="submit" name="on" value="false" class="btn btn-outline-secondary btn-sm px-3" onclick="return confirm('Switch the AI off?');">Switch off</button>
+                }
+                else
+                {
+                    <button type="submit" name="on" value="true" class="btn btn-primary btn-sm px-3">Switch on</button>
+                }
+            </form>
+        </div>
+
+        @* The worker *@
+        @if (s.IsPaused)
+        {
+            <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                <div>
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg>
+                    <strong>Paused until @Sa(s.PausedUntil)</strong> (pause @s.PauseCount in a row). @s.PauseReason
+                    <div class="small">The provider failed, so nothing is sent until then. No photo loses a try.</div>
+                </div>
+                <form method="post" asp-page-handler="Resume">
+                    <button type="submit" class="btn btn-sm btn-outline-dark px-3">Resume now</button>
+                </form>
+            </div>
+        }
+
+        <div class="d-flex flex-wrap gap-3 mb-4">
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Waiting</div>
+                <div class="fw-semibold">@(Model.Waiting + (Model.WaitingLater > 0 ? $" (+{Model.WaitingLater} later)" : ""))</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Busy</div>
+                <div class="fw-semibold">@(s.BusyMediaId is long busy ? $"media {busy}" : Model.Running > 0 ? $"{Model.Running}" : "-")</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Done today</div>
+                <div class="fw-semibold">@Model.DoneToday</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Failed</div>
+                <div class="fw-semibold @(Model.Failed > 0 ? "text-danger" : "")">@Model.Failed</div>
+            </div>
+            <div class="tl-card py-2 px-3">
+                <div class="small text-body-secondary">Worker last looked</div>
+                <div class="fw-semibold">@(s.LastLookAt is DateTime look ? Sast.FromUtc(look).ToString("HH:mm:ss") : "not yet")</div>
+            </div>
+        </div>
+
+        @* Costs *@
+        <h2 class="h5 mb-2">Cost</h2>
+        <div class="d-flex flex-wrap gap-3 mb-3">
+            @foreach (var c in new[] { Model.Today, Model.Month })
+            {
+                <div class="tl-card py-2 px-3">
+                    <div class="small text-body-secondary">@c.Label</div>
+                    <div class="fw-semibold">@c.Photos photo(s) · @AiPricing.Rand(c.Zar)</div>
+                    <div class="small text-body-secondary">@AiPricing.Rand(c.PerPhoto) per photo</div>
+                </div>
+            }
+        </div>
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <details open="@(Model.Days.Count > 0 ? "open" : null)">
+                    <summary class="small fw-semibold mb-2">Per day (last 31 days)</summary>
+                    @if (Model.Days.Count == 0)
+                    {
+                        <p class="small text-body-secondary">No photos analysed yet.</p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm small align-middle">
+                            <thead><tr><th>Day</th><th class="text-end">Photos</th><th class="text-end">Cost</th><th class="text-end">Per photo</th></tr></thead>
+                            <tbody>
+                                @foreach (var d in Model.Days)
+                                {
+                                    <tr><td>@d.Label</td><td class="text-end">@d.Photos</td><td class="text-end">@AiPricing.Rand(d.Zar)</td><td class="text-end">@AiPricing.Rand(d.PerPhoto)</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </details>
+            </div>
+            <div class="col-md-6">
+                <details open="@(Model.Companies.Count > 0 ? "open" : null)">
+                    <summary class="small fw-semibold mb-2">Per company (this month)</summary>
+                    @if (Model.Companies.Count == 0)
+                    {
+                        <p class="small text-body-secondary">No photos analysed this month.</p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm small align-middle">
+                            <thead><tr><th>Company</th><th class="text-end">Photos</th><th class="text-end">Cost</th><th class="text-end">Per photo</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in Model.Companies)
+                                {
+                                    <tr><td>@c.Label</td><td class="text-end">@c.Photos</td><td class="text-end">@AiPricing.Rand(c.Zar)</td><td class="text-end">@AiPricing.Rand(c.PerPhoto)</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                </details>
+            </div>
+        </div>
+
+        @* Failed *@
+        <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+            <h2 class="h5 mb-0">Failed</h2>
+            @if (Model.Failed > 0)
+            {
+                <form method="post" asp-page-handler="RunFailedAgain">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary px-3"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#arrow-repeat"></use></svg> Run all failed again</button>
+                </form>
+            }
+        </div>
+        @if (Model.FailedJobs.Count == 0)
+        {
+            <p class="small text-body-secondary mb-4">Nothing failed.</p>
+        }
+        else
+        {
+            <div class="table-responsive mb-4">
+                <table class="table table-sm small align-middle">
+                    <thead><tr><th>Media</th><th>Company</th><th>Taken</th><th>Tries</th><th>Why</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.FailedJobs)
+                        {
+                            <tr>
+                                <td>@r.Job.MediaId @(r.Job.State == MediaJobState.Skipped ? "(skipped)" : "")</td>
+                                <td>@r.Company</td>
+                                <td class="text-nowrap">@Sa(r.Job.CapturedAt)</td>
+                                <td>@r.Job.Tries</td>
+                                <td class="text-danger" style="overflow-wrap: anywhere">@r.Job.LastError</td>
+                                <td>
+                                    <form method="post" asp-page-handler="RunAgain">
+                                        <input type="hidden" name="jobId" value="@r.Job.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Run again</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @* Waiting *@
+        <h2 class="h5 mb-2">Waiting (first @QueueModel.ListSize)</h2>
+        @if (Model.WaitingJobs.Count == 0)
+        {
+            <p class="small text-body-secondary mb-4">The queue is empty.</p>
+        }
+        else
+        {
+            <div class="table-responsive mb-4">
+                <table class="table table-sm small align-middle">
+                    <thead><tr><th>Media</th><th>Company</th><th>Taken</th><th>State</th><th>Next try</th><th>Last problem</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.WaitingJobs)
+                        {
+                            <tr>
+                                <td>@r.Job.MediaId</td>
+                                <td>@r.Company</td>
+                                <td class="text-nowrap">@Sa(r.Job.CapturedAt)</td>
+                                <td>@(r.Job.State + (r.Job.Tries > 0 ? $" ({r.Job.Tries} tries)" : ""))</td>
+                                <td class="text-nowrap">@(r.Job.NextTryAt is DateTime next ? Sa(next) : "now")</td>
+                                <td class="text-body-secondary" style="overflow-wrap: anywhere">@r.Job.LastError</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @* Results *@
+        <h2 class="h5 mb-2">Latest results</h2>
+        @if (Model.Recent.Count == 0)
+        {
+            <p class="small text-body-secondary mb-4">No photos analysed yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive mb-4">
+                <table class="table table-sm small align-middle">
+                    <thead><tr><th>When</th><th>Media</th><th>What</th><th>Event</th><th>Calls · tokens in (cached) · out</th><th>Cost</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.Recent)
+                        {
+                            var a = r.Analysis;
+                            <tr>
+                                <td class="text-nowrap">@Sa(a.CreatedAt)</td>
+                                <td>@a.MediaId<div class="text-body-secondary">@r.Company</div></td>
+                                <td>
+                                    <span class="badge text-bg-light border">@(a.Kind + (a.DocType is string dt ? " · " + dt : ""))</span>
+                                    @if (!a.IsCurrent)
+                                    {
+                                        <span class="badge text-bg-secondary">replaced</span>
+                                    }
+                                    @if (a.NeedsReview)
+                                    {
+                                        <span class="badge text-bg-warning">review</span>
+                                    }
+                                    <div class="text-body-secondary">@a.Summary</div>
+                                </td>
+                                <td>@(a.TopEventHint ?? "-")</td>
+                                <td class="text-nowrap">@a.Calls · @a.InputTokens (@a.CachedTokens) · @a.OutputTokens<div class="text-body-secondary">@a.Prompts</div></td>
+                                <td class="text-nowrap">@(a.CostZar is decimal zar ? AiPricing.Rand(zar) : "–")</td>
+                                <td>
+                                    @if (a.IsCurrent)
+                                    {
+                                        <form method="post" asp-page-handler="RunMediaAgain" onsubmit="return confirm('Analyse media @a.MediaId again? The new result replaces this one (this one is kept as history).');">
+                                            <input type="hidden" name="mediaId" value="@a.MediaId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary">Run again</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @* Older photos *@
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-1">Queue older photos</h2>
+            <p class="small text-body-secondary mb-3">
+                Photos uploaded before the AI was switched on are not analysed by themselves. This queues every photo uploaded from
+                the date chosen that has not been queued yet (at most @AiQueue.MaxQueueOlder at a time). Each photo costs two AI calls.
+            </p>
+            <form method="post" asp-page-handler="QueueOlder" class="d-flex flex-wrap gap-2 align-items-center"
+                  onsubmit="return confirm('Queue the older photos for the AI? Each one costs AI calls.');">
+                <label class="d-flex align-items-center gap-2 mb-0">
+                    <span>From</span>
+                    <input type="date" name="from" value="@Model.DefaultFrom" class="form-control" style="width: 11rem" required />
+                </label>
+                <select name="companyId" class="form-select w-auto" aria-label="Company">
+                    <option value="">All companies</option>
+                    @foreach (var c in Model.CompanyList)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-outline-secondary btn-sm px-3">Queue</button>
+            </form>
+        </div>
+    </div>
+</section>

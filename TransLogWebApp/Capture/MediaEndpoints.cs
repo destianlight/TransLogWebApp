@@ -142,7 +142,8 @@ public static class MediaEndpoints
 
     public sealed record CheckRequest(List<Guid>? Ids);
 
-    private static async Task<IResult> Upload(HttpContext ctx, UploadKeys keys, AppDbContext db, MediaStorage storage, ILoggerFactory logs)
+    private static async Task<IResult> Upload(HttpContext ctx, UploadKeys keys, AppDbContext db, MediaStorage storage, ILoggerFactory logs,
+        TransLogWebApp.Ai.AiQueueState aiQueue)
     {
         ctx.Response.Headers.CacheControl = "no-store";
         if (await keys.CheckAsync(ctx.Request) is not { } owner)
@@ -381,6 +382,10 @@ public static class MediaEndpoints
             // The row and photo are safe; the details file is only a copy.
             logs.CreateLogger("Media").LogWarning(ex, "Could not write the details file for media {Id}.", m.Id);
         }
+
+        // Part 7a3: a new photo wakes the AI worker (it queues the photo itself when the AI is on).
+        if (kind == MediaKind.Photo)
+            aiQueue.Wake();
 
         return Results.Json(new { id = m.Id, duplicate = false, vehicle = vehicleId is not null });
     }

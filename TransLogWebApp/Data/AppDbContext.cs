@@ -60,6 +60,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<CompanyCheck> CompanyChecks => Set<CompanyCheck>();
 
+    public DbSet<MediaJob> MediaJobs => Set<MediaJob>();
+
+    public DbSet<MediaAnalysis> MediaAnalyses => Set<MediaAnalysis>();
+
+    public DbSet<Document> Documents => Set<Document>();
+
+    public DbSet<DocumentLine> DocumentLines => Set<DocumentLine>();
+
+    public DbSet<Reading> Readings => Set<Reading>();
+
+    public DbSet<CheckAnswer> CheckAnswers => Set<CheckAnswer>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -290,6 +302,65 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // Exactly one of the two: a check is for a document type or for an event type.
             c.ToTable(t => t.HasCheckConstraint("CK_CompanyChecks_OneTarget",
                 "([DocumentTypeId] IS NULL AND [EventTypeId] IS NOT NULL) OR ([DocumentTypeId] IS NOT NULL AND [EventTypeId] IS NULL)"));
+        });
+
+        // Part 7a3: the AI queue and what the AI found. Deleting a media item removes its job and analyses, and with
+        // them its documents (and lines), readings and check answers (one cascade path each).
+        b.Entity<MediaJob>(j =>
+        {
+            j.HasOne(x => x.Media).WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
+            j.HasIndex(x => new { x.MediaId, x.JobType }).IsUnique();
+            j.HasIndex(x => new { x.State, x.CapturedAt });
+            j.HasIndex(x => new { x.CompanyId, x.State });
+        });
+
+        b.Entity<MediaAnalysis>(a =>
+        {
+            a.HasOne(x => x.Media).WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
+            a.HasIndex(x => x.MediaId).IsUnique().HasFilter("[IsCurrent] = 1").HasDatabaseName("IX_MediaAnalyses_Current");
+            a.HasIndex(x => new { x.CompanyId, x.CreatedAt });
+            a.HasIndex(x => x.CreatedAt);
+            a.Property(x => x.CostUsd).HasPrecision(18, 8);
+            a.Property(x => x.CostZar).HasPrecision(18, 8);
+        });
+
+        b.Entity<Document>(d =>
+        {
+            d.HasOne(x => x.MediaAnalysis).WithMany().HasForeignKey(x => x.MediaAnalysisId).OnDelete(DeleteBehavior.Cascade);
+            d.HasIndex(x => x.MediaId);
+            d.HasIndex(x => new { x.CompanyId, x.DocType, x.DocDate });
+            d.HasIndex(x => x.VehicleId);
+            foreach (var n in new[] { "Money1", "Money2", "Money3", "Money4", "Money5", "Money6" })
+                d.Property<decimal?>(n).HasPrecision(18, 2);
+            foreach (var n in new[] { "Num1", "Num2", "Num3", "Num4", "Num5", "Num6", "Num7", "Num8" })
+                d.Property<decimal?>(n).HasPrecision(18, 3);
+        });
+
+        b.Entity<DocumentLine>(l =>
+        {
+            l.HasOne(x => x.Document).WithMany(x => x.Lines).HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            l.HasIndex(x => new { x.DocumentId, x.LineNo });
+            l.Property(x => x.Qty).HasPrecision(18, 3);
+            l.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            l.Property(x => x.Discount).HasPrecision(18, 2);
+            l.Property(x => x.Vat).HasPrecision(18, 2);
+            l.Property(x => x.LineTotal).HasPrecision(18, 2);
+        });
+
+        b.Entity<Reading>(r =>
+        {
+            r.HasOne(x => x.MediaAnalysis).WithMany().HasForeignKey(x => x.MediaAnalysisId).OnDelete(DeleteBehavior.Cascade);
+            r.HasIndex(x => x.MediaId);
+            r.HasIndex(x => new { x.VehicleId, x.ReadingType, x.ReadAt });
+            r.Property(x => x.Value).HasPrecision(18, 3);
+        });
+
+        b.Entity<CheckAnswer>(c =>
+        {
+            c.HasOne(x => x.MediaAnalysis).WithMany().HasForeignKey(x => x.MediaAnalysisId).OnDelete(DeleteBehavior.Cascade);
+            c.HasOne(x => x.CompanyCheck).WithMany().HasForeignKey(x => x.CompanyCheckId).OnDelete(DeleteBehavior.Restrict);
+            c.HasIndex(x => x.MediaId);
+            c.HasIndex(x => x.CompanyCheckId);
         });
 
         b.Entity<LoginLog>(l =>
