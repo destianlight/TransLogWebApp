@@ -795,6 +795,12 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<int>("DriverId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("EditedByUserId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ExtraJson")
                         .HasColumnType("nvarchar(max)");
 
@@ -875,6 +881,10 @@ namespace TransLogWebApp.Data.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("ReviewReasons")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -930,7 +940,16 @@ namespace TransLogWebApp.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int?>("VehicleId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("VerifiedByUserId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -1008,6 +1027,49 @@ namespace TransLogWebApp.Data.Migrations
                     b.HasIndex("DocumentId", "LineNo");
 
                     b.ToTable("DocumentLines");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.DocumentLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Changes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("DocumentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CreatedAt");
+
+                    b.HasIndex("DocumentId", "Id");
+
+                    b.ToTable("DocumentLogs");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.DocumentMedia", b =>
@@ -1991,6 +2053,10 @@ namespace TransLogWebApp.Data.Migrations
 
                     b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("ForceDocType")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<int>("JobType")
                         .HasColumnType("int");
