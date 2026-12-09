@@ -1,0 +1,14 @@
+@page "/driver/documents"
+@model TransLogWebApp.Pages.Driver.Documents.IndexModel
+@{
+    ViewData["Title"] = "My documents";
+    ViewData["Area"] = "driver";
+}
+<link rel="stylesheet" href="/css/documents.css?v=10a" />
+
+<div class="container py-4" style="max-width: 760px">
+    <p class="mb-2"><a href="/driver">&larr; Home</a></p>
+    <h1 class="h3 mb-2">My documents</h1>
+    <p class="text-secondary small mb-3">The slips and papers the office got from your photos, newest at the top.</p>
+    <partial name="_DocumentList" model="Model.View" />
+</div>

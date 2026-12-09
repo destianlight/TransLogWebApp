@@ -1,0 +1,309 @@
+@page "/company/media/{id:long}"
+@model TransLogWebApp.Pages.Company.Media.DetailsModel
+@using System.Globalization
+@using TransLogWebApp.Data
+@{
+    var m = Model.Item;
+    ViewData["Title"] = (m.Kind == MediaKind.Text ? "Note " : m.Kind == MediaKind.Voice ? "Voice note " : m.Kind == MediaKind.Video ? "Video " : "Media ") + m.Id;
+    ViewData["Area"] = "company";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <a href="/company/media">&larr; Media</a>
+            <div class="d-flex gap-2">
+                @if (Model.NewerId is long newer)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="/company/media/@newer">&larr; Newer</a>
+                }
+                @if (Model.OlderId is long older)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="/company/media/@older">Older &rarr;</a>
+                }
+            </div>
+        </div>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                @if (m.Kind == MediaKind.Text)
+                {
+                    @* Part 6c: a text note is only its text. *@
+                    <div class="tl-card">
+                        <div class="small text-body-secondary mb-1">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#chat-square-text"></use></svg> Text note
+                        </div>
+                        @if (m.Pick != null)
+                        {
+                            <div class="mb-2"><span class="badge rounded-pill text-bg-warning fs-6">@m.Pick</span></div>
+                        }
+                        @if (!string.IsNullOrEmpty(m.Text))
+                        {
+                            <div class="fs-5" style="white-space: pre-wrap">@m.Text</div>
+                        }
+                    </div>
+                }
+                else if (m.Kind == MediaKind.Video)
+                {
+                    @* Part 6f1: the video as the phone recorded it (MP4 or WebM), with its preview picture as the poster. *@
+                    <video controls playsinline preload="metadata" class="rounded border w-100" style="max-height: 80vh; background: #000"
+                           src="/files/media/@m.Id" poster="@(m.HasThumb ? $"/files/media/{m.Id}?thumb=1" : null)"></video>
+                    <div class="small mt-2">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#camera-video-fill"></use></svg> Video · @TransLogWebApp.Pages.Company.Media.IndexModel.Length(m.DurationSec)
+                        · <a href="/files/media/@m.Id" download>Download</a>
+                    </div>
+                }
+                else if (m.Kind == MediaKind.Voice)
+                {
+                    @* Part 6e: the recording as the phone made it (WebM on Android, MP4 on iPhone). *@
+                    <div class="tl-card">
+                        <div class="small text-body-secondary mb-2">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#mic-fill"></use></svg> Voice note · @TransLogWebApp.Pages.Company.Media.IndexModel.Length(m.DurationSec)
+                        </div>
+                        <audio controls preload="metadata" class="w-100" src="/files/media/@m.Id"></audio>
+                        <div class="small mt-2"><a href="/files/media/@m.Id" download>Download</a></div>
+                    </div>
+                }
+                else
+                {
+                    <a href="/files/media/@m.Id" target="_blank" rel="noopener">
+                        <img src="/files/media/@m.Id" alt="Photo @m.Id" class="img-fluid rounded border" style="max-height: 80vh; width: 100%; object-fit: contain; background: var(--bs-secondary-bg)" />
+                    </a>
+                }
+                @if (m.Kind != MediaKind.Text && !string.IsNullOrEmpty(m.Text))
+                {
+                    <div class="tl-card mt-3">
+                        <div class="small text-body-secondary mb-1">Driver's text</div>
+                        <div style="white-space: pre-wrap">@m.Text</div>
+                    </div>
+                }
+            </div>
+
+            <div class="col-lg-5">
+                <h1 class="tl-h2 mb-1">@(m.Vehicle ?? "No vehicle")</h1>
+                <p class="text-body-secondary mb-3">@m.Driver · @DetailsModel.Sa(m.CapturedAt)</p>
+                @if (m.Pick != null && m.Kind != MediaKind.Text)
+                {
+                    <p class="mb-3"><span class="badge rounded-pill text-bg-warning fs-6">@m.Pick</span></p>
+                }
+
+                <table class="table table-sm small align-middle">
+                    <tbody>
+                        <tr><th class="fw-normal text-body-secondary">Taken</th><td>@DetailsModel.Sa(m.CapturedAt)</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">Received</th><td>@DetailsModel.Sa(m.UploadedAt)</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">Quick pick</th><td>@(m.Pick ?? "-")</td></tr>
+                        <tr><th class="fw-normal text-body-secondary">Kind</th><td>@(m.Kind switch { MediaKind.Text => "Text note", MediaKind.Voice => "Voice note", MediaKind.Video => "Video", _ => "Photo" })</td></tr>
+                        @if (m.Kind == MediaKind.Photo)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">From</th><td>@(m.Source == MediaSource.Gallery ? "Phone gallery" : "TransLog camera")</td></tr>
+                        }
+                        <tr>
+                            <th class="fw-normal text-body-secondary">Position</th>
+                            <td>
+                                @if (m.Lat is double lat && m.Lng is double lng)
+                                {
+                                    <a href="@DetailsModel.MapUrl(lat, lng)" target="_blank" rel="noopener">@lat.ToString("0.00000", inv), @lng.ToString("0.00000", inv)</a>
+                                    @if (m.Accuracy is double acc)
+                                    {
+                                        <span class="text-body-secondary">(± @acc.ToString("0", inv) m)</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-warning">No GPS</span>
+                                }
+                            </td>
+                        </tr>
+                        @if (!string.IsNullOrWhiteSpace(m.CaptureAddress))
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Address</th><td>@m.CaptureAddress</td></tr>
+                        }
+                        @if (m.Altitude is double alt)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Altitude</th><td>@alt.ToString("0", inv) m@(m.AltitudeAccuracy is double altAcc ? $" (± {altAcc.ToString("0", inv)} m)" : "")</td></tr>
+                        }
+                        @if (m.Speed is double spd)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Speed</th><td>@((spd * 3.6).ToString("0", inv)) km/h@(m.Heading is double h ? $", heading {h.ToString("0", inv)}°" : "")</td></tr>
+                        }
+                        @if (m.GpsAt is DateTime gpsAt)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">GPS fix</th><td>@DetailsModel.Sa(gpsAt)</td></tr>
+                        }
+                        @if (m.ExifTime is DateTime exif)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Photo's own date</th><td>@exif.ToString("yyyy-MM-dd HH:mm:ss")</td></tr>
+                        }
+                        @if (m.ExifLat is double elat && m.ExifLng is double elng)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Photo's own position</th><td><a href="@DetailsModel.MapUrl(elat, elng)" target="_blank" rel="noopener">@elat.ToString("0.00000", inv), @elng.ToString("0.00000", inv)</a></td></tr>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(m.ExifAddress))
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Photo's own address</th><td>@m.ExifAddress</td></tr>
+                        }
+                        @if (m.Kind == MediaKind.Photo)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Size</th><td>@(m.Width)×@(m.Height), @((m.Bytes / 1024.0).ToString("0", inv)) KB</td></tr>
+                        }
+                        else if (m.Kind is MediaKind.Voice or MediaKind.Video)
+                        {
+                            <tr><th class="fw-normal text-body-secondary">Length</th><td>@TransLogWebApp.Pages.Company.Media.IndexModel.Length(m.DurationSec)</td></tr>
+                            <tr><th class="fw-normal text-body-secondary">File</th><td>@m.ContentType, @((m.Bytes / 1024.0).ToString("0", inv)) KB</td></tr>
+                        }
+                        <tr><th class="fw-normal text-body-secondary">Status</th><td>@m.Status</td></tr>
+                        @if (!string.IsNullOrEmpty(m.AppVersion))
+                        {
+                            <tr><th class="fw-normal text-body-secondary">App version</th><td>@m.AppVersion</td></tr>
+                        }
+                        <tr><th class="fw-normal text-body-secondary">Number</th><td>@m.Id</td></tr>
+                    </tbody>
+                </table>
+
+                @* GPS upgrade: the driver's GPS log for that day, with this item's time marked. *@
+                <a class="btn btn-sm btn-outline-secondary" href="/company/gps?driverId=@m.DriverId&day=@(m.CapturedAt.AddHours(2).ToString("yyyy-MM-dd"))&at=@m.Id">
+                    <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> GPS log for that day
+                </a>
+
+                @* Part 7a3: what the AI found (no costs here: TransLog only). *@
+                @if (m.Kind == MediaKind.Photo)
+                {
+                    var an = Model.Analysis;
+                    <div class="tl-card mt-4">
+                        <h2 class="h6 mb-2"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cpu"></use></svg> AI</h2>
+                        @if (Model.InDocument is { } inDoc)
+                        {
+                            @* Part 10a: the document page shows all photos of the document. *@
+                            <p class="small mb-2">
+                                <a href="/company/documents/@inDoc.Id"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg> Open document @inDoc.Id</a>
+                                @if (inDoc.Role != DocumentMediaRole.Cover)
+                                {
+                                    <span class="text-body-secondary">(this photo is a @(inDoc.Role == DocumentMediaRole.Page ? "page" : "retake") of it)</span>
+                                }
+                            </p>
+                        }
+                        @if (an is null)
+                        {
+                            var aiNote = Model.Job?.State switch
+                            {
+                                null => "Not analysed (the AI was off when this photo arrived).",
+                                MediaJobState.Waiting => "Waiting for the AI.",
+                                MediaJobState.Running => "The AI is looking at it now.",
+                                MediaJobState.Skipped => "Not analysed: " + Model.Job?.LastError,
+                                _ => "The AI could not read this photo.",
+                            };
+                            <p class="small text-body-secondary mb-0">@aiNote</p>
+                        }
+                        else
+                        {
+                            <div class="mb-2">
+                                <span class="badge text-bg-light border">@(an.Kind == "document" ? (Model.DocTypeName ?? "Document") : an.Kind == "reading" ? "Reading" : "Scene")</span>
+                                @if (an.TopEventHint is string ev)
+                                {
+                                    <span class="badge text-bg-info">@ev</span>
+                                }
+                                @if (an.NeedsReview)
+                                {
+                                    <span class="badge text-bg-warning">Check this</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(an.Summary))
+                            {
+                                <p class="mb-2">@an.Summary</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(an.Description) && an.Description != an.Summary)
+                            {
+                                <p class="small text-body-secondary mb-2">@an.Description</p>
+                            }
+                            @if (an.EventTime is not null || an.EventPlace is not null)
+                            {
+                                <p class="small mb-2">
+                                    @(an.EventTime is DateTime et ? et.ToString("yyyy-MM-dd HH:mm") : "")@(an.EventTime is not null && an.EventPlace is not null ? " · " : "")@an.EventPlace
+                                </p>
+                            }
+                            @if (an.NeedsReview && an.ReviewReasons is string why)
+                            {
+                                <div class="alert alert-warning small py-2 mb-2" style="white-space: pre-line">@why</div>
+                            }
+
+                            @if (Model.DocFields.Count > 0)
+                            {
+                                <table class="table table-sm small align-middle mb-2">
+                                    <tbody>
+                                        @foreach (var f in Model.DocFields)
+                                        {
+                                            <tr><th class="fw-normal text-body-secondary">@f.Name</th><td>@f.Value</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            @if (Model.Doc is { Lines.Count: > 0 } doc)
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm small align-middle mb-2">
+                                        <thead><tr><th>Item</th><th>Category</th><th class="text-end">Qty</th><th class="text-end">Price</th><th class="text-end">Total</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var l in doc.Lines)
+                                            {
+                                                <tr>
+                                                    <td>@l.Description</td>
+                                                    <td>@l.Category</td>
+                                                    <td class="text-end text-nowrap">@(l.Qty?.ToString("0.###", inv)) @l.Unit</td>
+                                                    <td class="text-end">@(l.UnitPrice?.ToString("0.00##", inv))</td>
+                                                    <td class="text-end">@(l.LineTotal?.ToString("0.00", inv))</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            @if (Model.Readings.Count > 0)
+                            {
+                                <table class="table table-sm small align-middle mb-2">
+                                    <tbody>
+                                        @foreach (var r in Model.Readings)
+                                        {
+                                            <tr><th class="fw-normal text-body-secondary">@r.ReadingType</th><td>@(r.Value?.ToString("0.###", inv)) @r.Unit</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            @if (Model.Checks.Count > 0)
+                            {
+                                <ul class="list-unstyled small mb-0">
+                                    @foreach (var c in Model.Checks)
+                                    {
+                                        <li class="mb-1">
+                                            <span class="badge @(c.Answer == CheckResult.Yes ? "text-bg-success" : c.Answer == CheckResult.No ? "text-bg-danger" : "text-bg-secondary")">@c.Answer</span>
+                                            @c.Question
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+                }
+
+                @if (Model.CanDelete)
+                {
+                    @* For now (to be replaced later): delete for good. *@
+                    <div class="tl-card border-danger mt-4">
+                        <h2 class="h6 text-danger mb-1">Delete for good</h2>
+                        <p class="small text-body-secondary mb-2">Removes this item, its files and its GPS fixes. It cannot be undone.</p>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@m.Id" onsubmit="return confirm('Delete item @m.Id for good? This cannot be undone.');">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">
+                                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#trash"></use></svg> Delete for good
+                            </button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>

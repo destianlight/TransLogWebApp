@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en-ZA" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0B1F3A" />
+    <title>Driver – TransLog</title>
+    <link rel="manifest" href="/driver.webmanifest" />
+    <link rel="icon" href="/images/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/images/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=6f1a" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=8e" />
+</head>
+<body>
+    <header class="tl-header">
+        <nav class="navbar navbar-expand" aria-label="Main">
+            <div class="container">
+                <a class="navbar-brand tl-brand" href="/driver">
+                    <svg class="tl-mark" aria-hidden="true"><use href="/images/icons.svg#tl-mark"></use></svg>
+                    <span>Trans<span class="tl-accent">Log</span></span>
+                </a>
+                <ul class="navbar-nav ms-auto flex-row tl-nav">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link tl-navlink dropdown-toggle fw-semibold" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-circle"></use></svg> <span class="tl-navname" id="navName">Menu</span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item tl-navlink py-2" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
+                            <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/timeline"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> My timeline</a></li>
+                            <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/documents"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg> My documents</a></li>
+                            <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/photo"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-circle"></use></svg> My photo</a></li>
+                            <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/account/password"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> Change password</a></li>
+                            <li hidden><a class="dropdown-item tl-navlink py-2" href="#" data-tl-install><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#download"></use></svg> Install app</a></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/out"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#box-arrow-right"></use></svg> Log out</a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+        <div class="tl-areabar tl-areabar-driver">
+            <div class="container d-flex align-items-center gap-2 py-2">
+                <span class="tl-areabar-icon"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#truck"></use></svg></span>
+                <span class="fw-semibold text-truncate">Driver</span>
+                <span class="small opacity-75 text-truncate">Photos, video, voice and notes</span>
+            </div>
+        </div>
+        <div id="offline" class="tl-offline" hidden>
+            <div class="container py-2 small" id="offlineText">You are offline. Showing what was saved on this phone.</div>
+        </div>
+    </header>
+
+    <main class="container py-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+            <span id="avatar"></span>
+            <div class="min-w-0">
+                <h1 class="h3 mb-0" id="hello">Hello</h1>
+                <div class="text-secondary" id="company"></div>
+            </div>
+        </div>
+
+        <div id="vehicleCard"></div>
+
+        <!-- Part 8d: Stop / On my way slide bar. Built by swipe.js (needs a linked vehicle). -->
+        <div id="swipeBar" class="mb-3" hidden></div>
+
+        <!-- Part 6c: the four capture types. Built by app.js (they need a linked vehicle). -->
+        <div id="captureGrid" class="tl-capgrid mb-3"></div>
+
+        <p class="text-secondary tl-note" id="note">Loading…</p>
+
+        <!-- Part 8d: a big button like My vehicle. -->
+        <a class="tl-card tl-bigbtn tl-card-link mb-3 needs-net" href="/driver/timeline">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg>
+            <span>My timeline<span class="d-block small fw-normal text-body-secondary">Your stops and trips, on a list or a map</span></span>
+        </a>
+
+        <!-- Part 10a: the driver's own documents (online only). -->
+        <a class="tl-card tl-bigbtn tl-card-link mb-3 needs-net" href="/driver/documents">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg>
+            <span>My documents<span class="d-block small fw-normal text-body-secondary">Slips and papers read from your photos</span></span>
+        </a>
+
+        <div class="d-flex flex-wrap gap-3">
+            <a class="btn btn-outline-secondary px-4 py-2" href="/driver/capture?view=list">
+                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> My media
+                <span class="badge rounded-pill text-bg-warning ms-1" id="waitingBadge" hidden></span>
+            </a>
+            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/photo">My photo</a>
+            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/account/password">Change password</a>
+            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/out">Log out</a>
+            <button type="button" class="btn btn-primary px-4 py-2" id="install" data-tl-install hidden>Install app</button>
+        </div>
+    </main>
+
+    <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/driver-app/queue.js?v=8d"></script>
+    <script src="/driver-app/app.js?v=8d"></script>
+    <script src="/driver-app/install.js?v=inst1a"></script>
+    <script src="/driver-app/gps.js?v=8e"></script>
+    <script src="/driver-app/swipe.js?v=8e"></script>
+</body>
+</html>
