@@ -107,8 +107,21 @@ public static class DocText
         DocumentLogAction.Restored => "Put back",
         DocumentLogAction.ReadAgainAsked => "Read again asked",
         DocumentLogAction.ReadByAi => "Read by the AI",
+        DocumentLogAction.Deleted => "Deleted",
         _ => a.ToString(),
     };
+
+    /// <summary>Part 10c: the document this one was flagged as a possible duplicate of, or null.</summary>
+    public static long? DuplicateOf(IEnumerable<string> reasons)
+    {
+        const string start = "Possible duplicate of document ";
+        foreach (var r in reasons)
+        {
+            if (r.StartsWith(start, StringComparison.Ordinal) && long.TryParse(r[start.Length..].TrimEnd('.'), out var id))
+                return id;
+        }
+        return null;
+    }
 
     /// <summary>Part 10b: the kind of box a slot gets on the edit form.</summary>
     public static string InputType(string slot) =>

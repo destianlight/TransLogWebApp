@@ -492,6 +492,9 @@ public enum DocumentLogAction
 
     /// <summary>The AI read it again: the old values it replaced are in Changes.</summary>
     ReadByAi = 6,
+
+    /// <summary>Part 10c: the document and its photos were deleted for good.</summary>
+    Deleted = 7,
 }
 
 /// <summary>

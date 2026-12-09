@@ -109,6 +109,10 @@ else
                     <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
                         <span class="fw-semibold">@r.TypeName</span>
                         <span class="badge @DocText.StatusClass(r.Status)">@DocText.StatusText(r.Status)</span>
+                        @if (Model.Office && r.DuplicateOf is not null)
+                        {
+                            <span class="badge text-bg-danger">Duplicate?</span>
+                        }
                         @if (Model.Office && r.NeedsReview)
                         {
                             <span class="badge text-bg-warning">Check this</span>

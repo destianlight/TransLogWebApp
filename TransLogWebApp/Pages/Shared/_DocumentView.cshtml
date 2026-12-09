@@ -12,6 +12,7 @@
     var editing = ed?.Editing == true;
     var editUrl = Model.DocUrl(doc.Id) + (Model.DocUrl(doc.Id).Contains('?') ? "&" : "?") + "edit=true";
     var canChange = ed is { CanEdit: true, Pending: null } && doc.Status == ExtractedStatus.Extracted;
+    var duplicateOf = Model.Office ? DocText.DuplicateOf(d.Reasons) : null;
 }
 @* Part 10a: one document, shared by the office page and the driver's own page.
    Part 10b: on the office page, the editor (form, Verify / Reopen / Reject / Put back, Read again) and the history. *@
@@ -75,6 +76,10 @@
         <h1 class="tl-h2 mb-1">@d.TypeName</h1>
         <div class="d-flex flex-wrap gap-1 mb-2">
             <span class="badge @DocText.StatusClass(doc.Status)">@DocText.StatusText(doc.Status)</span>
+            @if (duplicateOf is not null)
+            {
+                <span class="badge text-bg-danger">Duplicate?</span>
+            }
             @if (Model.Office && doc.NeedsReview)
             {
                 <span class="badge text-bg-warning">Check this</span>
@@ -95,6 +100,10 @@
                 <span> · @DocText.When(dd)</span>
             }
         </p>
+        @if (duplicateOf is long dupId)
+        {
+            <p class="small mb-2">Looks like a duplicate. <a href="@Model.DocUrl(dupId)">Compare with document @dupId</a></p>
+        }
         @if (doc.Status == ExtractedStatus.Verified && doc.VerifiedAt is DateTime vAt)
         {
             <p class="small text-body-secondary mb-2">@(ed?.VerifiedBy is string vb ? "Verified by " + vb : "Verified") on @TransLogWebApp.Ai.Sast.FromUtc(vAt).ToString("yyyy-MM-dd HH:mm", inv). Locked.</p>
@@ -339,6 +348,10 @@
                             <button type="submit" class="btn btn-sm btn-outline-secondary">Put back</button>
                         </form>
                     }
+                    @if (doc.Status != ExtractedStatus.Verified)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#ed-delete" aria-expanded="false">Delete…</button>
+                    }
                 </div>
                 if (doc.Status == ExtractedStatus.Verified && !ed.CanReopen)
                 {
@@ -353,6 +366,19 @@
                             <label class="form-label small mb-1" for="ed-reject-why">Why is it rejected?</label>
                             <input class="form-control form-control-sm mb-2" id="ed-reject-why" name="reason" maxlength="500" required />
                             <button type="submit" class="btn btn-sm btn-danger">Reject</button>
+                        </form>
+                    </div>
+                }
+                if (doc.Status != ExtractedStatus.Verified)
+                {
+                    <div class="collapse mb-3" id="ed-delete">
+                        <form method="post" asp-antiforgery="true" action="@Model.PostUrl("Delete")" class="border border-danger rounded p-2">
+                            <input type="hidden" name="stamp" value="@doc.Stamp" />
+                            <p class="small mb-2">
+                                This deletes the document and @(d.Photos.Count > 1 ? $"its {d.Photos.Count} photos" : "its photo") for good, also from the timeline.
+                                It cannot be undone.
+                            </p>
+                            <button type="submit" class="btn btn-sm btn-danger">Delete for good</button>
                         </form>
                     </div>
                 }

@@ -45,7 +45,7 @@ public sealed record DocFilter(
 /// <summary>Part 10a: one row of the list. At = the document's own date (or when it was read), South African time.</summary>
 public sealed record DocRow(
     long Id, long CoverMediaId, int Photos, string TypeName, DateTime At, bool HasDocDate, string? Vehicle, string Driver,
-    ExtractedStatus Status, bool NeedsReview, List<(string Name, string Value)> Key);
+    ExtractedStatus Status, bool NeedsReview, List<(string Name, string Value)> Key, long? DuplicateOf);
 
 public sealed record DocTotal(string Name, string Value);
 
@@ -162,7 +162,8 @@ public class DocumentLists(AppDbContext db)
                 d.DocDate ?? Sast.FromUtc(d.CreatedAt), d.DocDate is not null,
                 d.VehicleId is int v ? vehicles.GetValueOrDefault(v) : null,
                 drivers.GetValueOrDefault(d.DriverId, "?"),
-                d.Status, d.NeedsReview, KeyFields(d, def));
+                d.Status, d.NeedsReview, KeyFields(d, def),
+                DocText.DuplicateOf((d.ReviewReasons ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
         }).ToList();
 
         return new DocPage(rows, total, hasMore, pageNo, await TotalsAsync(q, f, types, ct));
