@@ -225,7 +225,7 @@ public class DocumentLists(AppDbContext db)
             .ToList();
 
         var photos = await db.DocumentMedia.AsNoTracking()
-            .Where(l => l.DocumentId == doc.Id && (f.Driver == null || l.Media!.DriverId == f.Driver))
+            .Where(l => l.DocumentId == doc.Id)
             .OrderBy(l => l.Seq).ThenBy(l => l.Id)
             .Select(l => new DocPhoto(l.MediaId, l.Role, l.AddedBy, l.Media!.CapturedAt, l.Media.Driver!.FullName))
             .ToListAsync(ct);

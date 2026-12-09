@@ -70,6 +70,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<DocumentMedia> DocumentMedia => Set<DocumentMedia>();
 
+    public DbSet<DocumentLog> DocumentLogs => Set<DocumentLog>();
+
     public DbSet<Reading> Readings => Set<Reading>();
 
     public DbSet<CheckAnswer> CheckAnswers => Set<CheckAnswer>();
@@ -371,6 +373,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             l.HasOne(x => x.Media).WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.NoAction);
             l.HasIndex(x => new { x.DocumentId, x.MediaId }).IsUnique();
             l.HasIndex(x => x.MediaId);
+        });
+
+        // Part 10b: a document's history. No link to the document: the history stays when it is removed.
+        b.Entity<DocumentLog>(l =>
+        {
+            l.HasIndex(x => new { x.DocumentId, x.Id });
+            l.HasIndex(x => new { x.CompanyId, x.CreatedAt });
         });
 
         b.Entity<Reading>(r =>

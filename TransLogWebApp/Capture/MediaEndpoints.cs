@@ -124,7 +124,10 @@ public static class MediaEndpoints
             var userId = me.GetUserId();
 
             var row = await db.Media.AsNoTracking()
-                .Where(m => m.Id == id && m.CompanyId == companyId && (office || m.DriverId == userId))
+                .Where(m => m.Id == id && m.CompanyId == companyId && (office || m.DriverId == userId ||
+                            // Part 10b: a driver also sees the photos of a document that is his (the office may have moved it to him).
+                            db.DocumentMedia.Any(l => l.MediaId == m.Id && l.Document!.DriverId == userId) ||
+                            db.Documents.Any(d => d.MediaId == m.Id && d.CompanyId == companyId && d.DriverId == userId)))
                 .Select(m => new { m.FilePath, m.ThumbPath, m.ContentType })
                 .FirstOrDefaultAsync();
             // A text note has no file.

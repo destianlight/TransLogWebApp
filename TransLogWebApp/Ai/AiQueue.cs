@@ -215,7 +215,7 @@ public class AiQueue(AppDbContext db, PhotoJob photos, AiQueueState state, Trans
         state.BusyMediaId = job.MediaId;
         try
         {
-            outcome = await photos.RunAsync(job.MediaId, ct);
+            outcome = await photos.RunAsync(job.MediaId, job.ForceDocType, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -244,6 +244,7 @@ public class AiQueue(AppDbContext db, PhotoJob photos, AiQueueState state, Trans
         {
             case JobOutcomeKind.Done:
                 job.State = MediaJobState.Done;
+                job.ForceDocType = null; // part 10b: the forced type was used once
                 job.FinishedAt = now;
                 job.NextTryAt = null;
                 job.LastError = null;

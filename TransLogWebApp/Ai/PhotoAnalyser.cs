@@ -56,7 +56,15 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
     /// router looks at the first photo only; the extractor gets them all in one call and reads the clearest one.
     /// </summary>
     public async Task<PhotoResult> AnalyseAsync(IReadOnlyList<byte[]> photos, PhotoHints hints, int? companyId = null, long? mediaId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        await AnalyseAsync(photos, hints, companyId, mediaId, forceDocType: null, ct);
+
+    /// <summary>
+    /// Part 10b: as above, with a document type forced by the office ("Read again as …"): the router call is skipped and
+    /// the photos are read as that type. A type that does not exist (or is switched off) is ignored: the router decides.
+    /// </summary>
+    public async Task<PhotoResult> AnalyseAsync(IReadOnlyList<byte[]> photos, PhotoHints hints, int? companyId, long? mediaId,
+        string? forceDocType, CancellationToken ct = default)
     {
         if (photos.Count == 0)
             throw new ArgumentException("At least one photo is needed.", nameof(photos));
@@ -78,20 +86,29 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
         IReadOnlyList<AiImage> first = new[] { images[0] };
         var docTypes = await AiPromptText.ActiveDocTypesAsync(db);
 
-        // ---- Call 1: the router ----
-        var routerPrompt = await AiPromptText.ActiveAsync(db, AiPromptText.MediaClassify);
-        if (routerPrompt is null)
-            return Fail(AiFailure.Provider, $"There is no active prompt {AiPromptText.MediaClassify}.");
-        var routerText = AiPromptText.Compose(routerPrompt.Key, routerPrompt.Text, new Dictionary<string, string?>
+        // ---- Call 1: the router (part 10b: skipped when the office forced the type) ----
+        Route route;
+        var forced = forceDocType is null ? null : docTypes.FirstOrDefault(t => string.Equals(t.Key, forceDocType, StringComparison.OrdinalIgnoreCase));
+        if (forced is not null)
         {
-            ["DocTypeList"] = AiPromptText.DocTypeListText(docTypes),
-        });
-        used.Add($"{routerPrompt.Key} v{routerPrompt.Version}");
-        var routed = await AskAsync(client, provider, routerPrompt, routerText, "Classify this photo.", first,
-            RouterMaxTokens, companyId, mediaId, calls, ct);
-        if (!routed.Ok)
-            return Fail(routed.Failure, routed.Error);
-        var route = ReadRoute(routed.Json!, docTypes);
+            route = new Route("document", forced.Key, 1.0);
+        }
+        else
+        {
+            var routerPrompt = await AiPromptText.ActiveAsync(db, AiPromptText.MediaClassify);
+            if (routerPrompt is null)
+                return Fail(AiFailure.Provider, $"There is no active prompt {AiPromptText.MediaClassify}.");
+            var routerText = AiPromptText.Compose(routerPrompt.Key, routerPrompt.Text, new Dictionary<string, string?>
+            {
+                ["DocTypeList"] = AiPromptText.DocTypeListText(docTypes),
+            });
+            used.Add($"{routerPrompt.Key} v{routerPrompt.Version}");
+            var routed = await AskAsync(client, provider, routerPrompt, routerText, "Classify this photo.", first,
+                RouterMaxTokens, companyId, mediaId, calls, ct);
+            if (!routed.Ok)
+                return Fail(routed.Failure, routed.Error);
+            route = ReadRoute(routed.Json!, docTypes);
+        }
 
         // ---- Which extractor ----
         var kind = route.Kind;
@@ -109,6 +126,8 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
             routerNode["docType"] = def.Key;
         if (route.Confidence is double confidence)
             routerNode["confidence"] = confidence;
+        if (forced is not null)
+            routerNode["forcedBy"] = "office";
 
         var key = kind switch
         {

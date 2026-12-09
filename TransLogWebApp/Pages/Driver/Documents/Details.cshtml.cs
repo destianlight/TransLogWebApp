@@ -6,7 +6,7 @@ using TransLogWebApp.Security;
 
 namespace TransLogWebApp.Pages.Driver.Documents;
 
-/// <summary>Part 10a: one of the driver's own documents, read-only (only his own photos of it are shown).</summary>
+/// <summary>Part 10a: one of the driver's own documents, read-only. Part 10b: all its photos are shown (the office may have moved it to him).</summary>
 public class DetailsModel(DocumentLists lists) : PageModel
 {
     [BindProperty(SupportsGet = true)] public int? VehicleId { get; set; }

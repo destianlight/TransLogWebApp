@@ -57,6 +57,13 @@ public class MediaJob
     [MaxLength(MaxError)]
     public string? LastError { get; set; }
 
+    /// <summary>
+    /// Part 10b: "Read again" from the office with a document type forced: the router is skipped and the photo is read
+    /// as this type (a DocumentType key). Cleared when the job is done.
+    /// </summary>
+    [MaxLength(DocumentType.MaxKey)]
+    public string? ForceDocType { get; set; }
+
     /// <summary>UTC.</summary>
     public DateTime CreatedAt { get; set; }
 
@@ -264,6 +271,28 @@ public class Document
     /// <summary>UTC.</summary>
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Part 10b: UTC, the last change of any kind (AI read, edit, verify …). The edit page uses it to see that someone else saved in between.</summary>
+    public DateTime? UpdatedAt { get; set; }
+
+    /// <summary>Part 10b: UTC, the last time the office changed fields or lines by hand (a re-read by the AI clears it).</summary>
+    public DateTime? EditedAt { get; set; }
+
+    public int? EditedByUserId { get; set; }
+
+    /// <summary>Part 10b: UTC, when it was verified (empty when it is not verified).</summary>
+    public DateTime? VerifiedAt { get; set; }
+
+    public int? VerifiedByUserId { get; set; }
+
+    /// <summary>Part 10b: why the office rejected it.</summary>
+    [MaxLength(MaxReason)]
+    public string? RejectReason { get; set; }
+
+    public const int MaxReason = 500;
+
+    /// <summary>Part 10b: the stamp the edit page sends back: someone else saved in between when it no longer matches.</summary>
+    public long Stamp => (UpdatedAt ?? CreatedAt).Ticks;
+
     public List<DocumentLine> Lines { get; set; } = [];
 
     /// <summary>Part 10a: the photos of this document (the cover first, then retakes and pages).</summary>
@@ -441,4 +470,58 @@ public class CheckAnswer
     public string Question { get; set; } = "";
 
     public CheckResult Answer { get; set; }
+}
+
+/// <summary>Part 10b: what happened to a document. Stored as a number; only add new values at the end.</summary>
+public enum DocumentLogAction
+{
+    /// <summary>The office changed fields, lines, vehicle or driver.</summary>
+    Edited = 0,
+
+    Verified = 1,
+
+    Reopened = 2,
+
+    Rejected = 3,
+
+    /// <summary>A rejected document was put back.</summary>
+    Restored = 4,
+
+    /// <summary>The office asked the AI to read it again (maybe as another type).</summary>
+    ReadAgainAsked = 5,
+
+    /// <summary>The AI read it again: the old values it replaced are in Changes.</summary>
+    ReadByAi = 6,
+}
+
+/// <summary>
+/// Part 10b: the history of a document: who did what, when, and every field that changed (old and new value). No
+/// database link to the document, so the history stays when a document is removed. Office pages only.
+/// </summary>
+public class DocumentLog
+{
+    public const int MaxNote = 1000;
+
+    public long Id { get; set; }
+
+    public long DocumentId { get; set; }
+
+    public int CompanyId { get; set; }
+
+    /// <summary>Empty for the AI.</summary>
+    public int? UserId { get; set; }
+
+    [MaxLength(150)]
+    public string? UserName { get; set; }
+
+    public DocumentLogAction Action { get; set; }
+
+    [MaxLength(MaxNote)]
+    public string? Note { get; set; }
+
+    /// <summary>json list of { "f": field, "o": old value, "n": new value } (values as shown on the page).</summary>
+    public string? Changes { get; set; }
+
+    /// <summary>UTC.</summary>
+    public DateTime CreatedAt { get; set; }
 }

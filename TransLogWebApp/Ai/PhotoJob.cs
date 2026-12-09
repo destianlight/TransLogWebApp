@@ -43,7 +43,10 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    public async Task<JobOutcome> RunAsync(long mediaId, CancellationToken ct)
+    public Task<JobOutcome> RunAsync(long mediaId, CancellationToken ct) => RunAsync(mediaId, null, ct);
+
+    /// <summary>Part 10b: forceDocType = "Read again as …" from the office (the router is skipped).</summary>
+    public async Task<JobOutcome> RunAsync(long mediaId, string? forceDocType, CancellationToken ct)
     {
         var m = await db.Media.AsNoTracking().Include(x => x.Vehicle).FirstOrDefaultAsync(x => x.Id == mediaId, ct);
         if (m is null)
@@ -105,7 +108,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             }
         }
 
-        var result = await analyser.AnalyseAsync(photos, hints, m.CompanyId, m.Id, ct);
+        var result = await analyser.AnalyseAsync(photos, hints, m.CompanyId, m.Id, forceDocType, ct);
         if (!result.Ok)
         {
             return result.Failure switch
@@ -116,7 +119,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             };
         }
 
-        await SaveAsync(m, result, ct);
+        await SaveAsync(m, result, forceDocType, ct);
         return new(JobOutcomeKind.Done);
     }
 
@@ -132,7 +135,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
 
     // ---- Saving ----
 
-    private async Task SaveAsync(Media m, PhotoResult result, CancellationToken ct)
+    private async Task SaveAsync(Media m, PhotoResult result, string? forceDocType, CancellationToken ct)
     {
         var root = JsonNode.Parse(result.Json!) as JsonObject ?? new JsonObject();
         var now = DateTime.UtcNow;
@@ -191,10 +194,12 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
 
         // The document (one per photo; the router's type is enforced).
         Document? doc = null;
+        DocumentType? type = null;
+        DocTypeDefinition? def = null;
         if (analysis.Kind == "document" && result.DocType is string docTypeKey && !locked && !partOfOther)
         {
-            var type = await db.DocumentTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Key == docTypeKey, ct);
-            var def = type is null ? null : DocTypeDefinitions.Parse(type.Definition, out _);
+            type = await db.DocumentTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Key == docTypeKey, ct);
+            def = type is null ? null : DocTypeDefinitions.Parse(type.Definition, out _);
             var docs = (root["documents"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
             if (docs.Count > 1)
                 reasons.Add($"The AI returned {docs.Count} documents; only the first was saved.");
@@ -297,20 +302,57 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
 
         // Part 10a: verified documents move to the new analysis unchanged. An unverified one is read again in place: it
         // keeps its id, its photos and its first date; its fields and lines are replaced. Any other is removed.
+        // Part 10b: when the AI now finds no document, a document the office asked to read again or edited by hand is
+        // kept as it is (it moves to the new analysis) instead of being removed.
+        var keepAll = doc is null && mine.Count > 0 && (forceDocType is not null || mine.Any(d => d.EditedAt is not null));
+        if (keepAll)
+        {
+            analysis.NeedsReview = true;
+            analysis.ReviewReasons = DocumentSlots.Cut(string.Join("\n", reasons.Append("The AI found no document this time; the document was kept as it was.")), 2000);
+        }
         var target = doc is null ? null : mine.FirstOrDefault(d => d.Status != ExtractedStatus.Verified);
         foreach (var d in mine)
         {
-            if (d.Status == ExtractedStatus.Verified)
+            if (d.Status == ExtractedStatus.Verified || keepAll)
                 d.MediaAnalysis = analysis;
             else if (d != target)
                 db.Documents.Remove(d);
         }
         if (doc is not null && target is not null)
         {
+            // Part 10b: the old values go to the document's history before they are replaced.
+            var oldType = target.DocumentTypeId is int oldTypeId
+                ? await db.DocumentTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == oldTypeId, ct)
+                : null;
+            var before = TransLogWebApp.Documents.DocumentChanges.Snapshot(target, oldType?.Name ?? target.DocType,
+                oldType is null ? null : DocTypeDefinitions.Parse(oldType.Definition, out _));
+            var after = TransLogWebApp.Documents.DocumentChanges.Snapshot(doc, type?.Name ?? doc.DocType, def);
+            var changes = TransLogWebApp.Documents.DocumentChanges.Diff(before, after);
+            db.DocumentLogs.Add(new DocumentLog
+            {
+                DocumentId = target.Id,
+                CompanyId = target.CompanyId,
+                Action = DocumentLogAction.ReadByAi,
+                Note = (forceDocType is not null ? $"Read again as {type?.Name ?? forceDocType}." : "Read again by the AI.")
+                       + (target.EditedAt is not null ? " Changes made by hand were replaced." : "")
+                       + (changes.Count == 0 ? " Nothing changed." : ""),
+                Changes = TransLogWebApp.Documents.DocumentChanges.ToJson(changes),
+                CreatedAt = now,
+            });
+
             doc.Id = target.Id;
             doc.DocIndex = target.DocIndex;
             doc.CreatedAt = target.CreatedAt;
             doc.MediaAnalysisId = target.MediaAnalysisId;
+            // Part 10b: what the office decided stays: the driver and vehicle it gave, and a rejection.
+            doc.DriverId = target.DriverId;
+            doc.VehicleId = target.VehicleId;
+            if (target.Status == ExtractedStatus.Rejected)
+            {
+                doc.Status = ExtractedStatus.Rejected;
+                doc.RejectReason = target.RejectReason;
+            }
+            doc.UpdatedAt = now;
             db.Entry(target).CurrentValues.SetValues(doc);
             target.MediaAnalysis = analysis;
             db.DocumentLines.RemoveRange(target.Lines.ToList());
@@ -322,6 +364,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         }
         else if (doc is not null)
         {
+            doc.UpdatedAt = now;
             doc.MediaAnalysis = analysis;
             db.Documents.Add(doc);
             db.DocumentMedia.Add(new DocumentMedia
@@ -445,7 +488,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         }
 
         // Possible duplicate: another document of the company with the same values in the type's "duplicate" fields.
-        if (await DuplicateOfAsync(doc, type, def, ct) is long dupId)
+        if (await DuplicateOfAsync(db, doc, type, def, ct) is long dupId)
             reasons.Add($"Possible duplicate of document {dupId}.");
 
         var extra = new JsonObject();
@@ -464,7 +507,8 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
     }
 
     /// <summary>The id of an earlier document that matches on all the type's "duplicate" fields, or null.</summary>
-    private async Task<long?> DuplicateOfAsync(Document doc, DocumentType type, DocTypeDefinition def, CancellationToken ct)
+    /// <remarks>Part 10b: also used by the office editor after a save.</remarks>
+    public static async Task<long?> DuplicateOfAsync(AppDbContext db, Document doc, DocumentType type, DocTypeDefinition def, CancellationToken ct)
     {
         var names = DuplicateFields(type.Definition);
         var slots = names
@@ -474,7 +518,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             return null;
 
         // Candidates: same company and type, around the same date (or recent when there is none).
-        var q = db.Documents.AsNoTracking().Where(d => d.CompanyId == doc.CompanyId && d.DocType == doc.DocType && d.MediaId != doc.MediaId);
+        var q = db.Documents.AsNoTracking().Where(d => d.CompanyId == doc.CompanyId && d.DocType == doc.DocType && d.MediaId != doc.MediaId && d.Id != doc.Id);
         if (doc.DocDate is DateTime day)
             q = q.Where(d => d.DocDate >= day.AddDays(-2) && d.DocDate <= day.AddDays(2));
         else

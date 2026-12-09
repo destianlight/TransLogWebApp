@@ -8,8 +8,13 @@
     var inv = CultureInfo.InvariantCulture;
     var cover = d.Photos.FirstOrDefault(p => p.MediaId == doc.MediaId) ?? d.Photos.First();
     var shownFields = Model.Office ? d.Fields : d.Fields.Where(x => x.Value is not null).ToList();
+    var ed = Model.Editor;
+    var editing = ed?.Editing == true;
+    var editUrl = Model.DocUrl(doc.Id) + (Model.DocUrl(doc.Id).Contains('?') ? "&" : "?") + "edit=true";
+    var canChange = ed is { CanEdit: true, Pending: null } && doc.Status == ExtractedStatus.Extracted;
 }
-@* Part 10a: one document, shared by the office page and the driver's own page. Read-only until part 10b. *@
+@* Part 10a: one document, shared by the office page and the driver's own page.
+   Part 10b: on the office page, the editor (form, Verify / Reopen / Reject / Put back, Read again) and the history. *@
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <a href="@Model.ListUrl">&larr; @(Model.Office ? "Documents" : "My documents")</a>
@@ -24,6 +29,15 @@
         }
     </div>
 </div>
+
+@if (TempData["Message"] is string message && message.Length > 0)
+{
+    <div class="alert alert-success py-2">@message</div>
+}
+@if (TempData["Error"] is string tempError)
+{
+    <div class="alert alert-danger py-2">@tempError</div>
+}
 
 <div class="row g-4">
     <div class="col-lg-7">
@@ -65,20 +79,39 @@
             {
                 <span class="badge text-bg-warning">Check this</span>
             }
+            @if (Model.Office && doc.EditedAt is not null)
+            {
+                <span class="badge text-bg-light border">Edited</span>
+            }
             @if (d.Photos.Count > 1)
             {
                 <span class="badge text-bg-light border">@d.Photos.Count photos</span>
             }
         </div>
-        <p class="text-body-secondary mb-3">
+        <p class="text-body-secondary mb-2">
             @(d.Vehicle ?? "No vehicle")@(Model.Office ? " · " + d.Driver : "")
             @if (doc.DocDate is DateTime dd)
             {
                 <span> · @DocText.When(dd)</span>
             }
         </p>
+        @if (doc.Status == ExtractedStatus.Verified && doc.VerifiedAt is DateTime vAt)
+        {
+            <p class="small text-body-secondary mb-2">@(ed?.VerifiedBy is string vb ? "Verified by " + vb : "Verified") on @TransLogWebApp.Ai.Sast.FromUtc(vAt).ToString("yyyy-MM-dd HH:mm", inv). Locked.</p>
+        }
+        @if (doc.Status == ExtractedStatus.Rejected && doc.RejectReason is string rr)
+        {
+            <div class="alert alert-danger small py-2">Rejected: @rr</div>
+        }
+        @if (ed?.Pending is string pending)
+        {
+            <div class="alert alert-info small py-2">
+                @(pending.Length > 0 ? "The AI is reading this document again as " + pending + "." : "The AI is reading this document again.") Its fields change when it is done.
+                <a href="@Model.DocUrl(doc.Id)">Refresh</a>
+            </div>
+        }
 
-        @if (Model.Office && d.Reasons.Count > 0)
+        @if (Model.Office && !editing && d.Reasons.Count > 0)
         {
             <div class="alert alert-warning small py-2">
                 <div class="fw-semibold mb-1">Why it needs a look</div>
@@ -91,47 +124,272 @@
             </div>
         }
 
-        @if (shownFields.Count > 0)
+        @if (editing && ed is not null)
         {
-            <table class="table table-sm small align-middle">
-                <tbody>
-                    @foreach (var x in shownFields)
+            var input = ed.Input;
+            <form method="post" asp-antiforgery="true" action="@Model.PostUrl("Save")" data-doceditform>
+                <input type="hidden" name="input.Stamp" value="@input.Stamp" />
+                @if (ed.Error is string formError)
+                {
+                    <div class="alert alert-danger small py-2">Not saved. @formError</div>
+                }
+                @if (d.Reasons.Count > 0)
+                {
+                    <div class="alert alert-warning small py-2 mb-3">
+                        <ul class="mb-0 ps-3">
+                            @foreach (var why in d.Reasons)
+                            {
+                                <li>@why</li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small mb-0" for="ed-vehicle">Vehicle</label>
+                        <select class="form-select form-select-sm" id="ed-vehicle" name="input.VehicleId">
+                            <option value="">No vehicle</option>
+                            @foreach (var v in ed.Vehicles)
+                            {
+                                <option value="@v.Value" selected="@(v.Value == input.VehicleId?.ToString(inv))">@v.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small mb-0" for="ed-driver">Driver</label>
+                        <select class="form-select form-select-sm" id="ed-driver" name="input.DriverId">
+                            @foreach (var x in ed.Drivers)
+                            {
+                                <option value="@x.Value" selected="@(x.Value == input.DriverId.ToString(inv))">@x.Text</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @if (ed.Def is { } def)
+                {
+                    foreach (var f in def.Fields)
                     {
-                        <tr class="@(x.Missing ? "table-warning" : "")">
-                            <th class="fw-normal text-body-secondary">@x.Name@(x.Required ? " *" : "")</th>
-                            <td>@(x.Value ?? (x.Missing ? "not found" : "-"))</td>
-                        </tr>
+                        var val = input.Fields.GetValueOrDefault(f.Name);
+                        var fid = "ed-f-" + f.Name;
+                        <div class="mb-2">
+                            <label class="form-label small mb-0" for="@fid">@f.Name@(f.Required ? " *" : "")</label>
+                            @if (f.Slot.StartsWith("Bool", StringComparison.Ordinal))
+                            {
+                                <select class="form-select form-select-sm" id="@fid" name="input.Fields[@f.Name]">
+                                    <option value="">-</option>
+                                    <option value="yes" selected="@(val == "yes")">Yes</option>
+                                    <option value="no" selected="@(val == "no")">No</option>
+                                </select>
+                            }
+                            else if (f.Slot.StartsWith("Note", StringComparison.Ordinal))
+                            {
+                                <textarea class="form-control form-control-sm" id="@fid" name="input.Fields[@f.Name]" rows="2" maxlength="1000">@val</textarea>
+                            }
+                            else
+                            {
+                                <input class="form-control form-control-sm @(f.Required && string.IsNullOrWhiteSpace(val) ? "border-warning" : "")"
+                                       id="@fid" name="input.Fields[@f.Name]" value="@val"
+                                       type="@DocText.InputType(f.Slot)"
+                                       inputmode="@(DocText.IsNumber(f.Slot) ? "decimal" : null)"
+                                       maxlength="@(f.Slot.StartsWith("Text", StringComparison.Ordinal) ? "200" : null)" />
+                            }
+                        </div>
                     }
-                </tbody>
-            </table>
+                }
+                else
+                {
+                    <p class="small text-body-secondary">This document's type has no usable definition, so only lines, vehicle and driver can be changed.</p>
+                }
+
+                @{
+                    var cats = ed.Def?.LineCategories ?? new List<string>();
+                }
+                <div class="d-flex justify-content-between align-items-center mt-3 mb-1">
+                    <span class="fw-semibold small">Lines</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-lineadd>+ Line</button>
+                </div>
+                <div data-lines data-linecount="@input.Lines.Count">
+                    @for (var i = 0; i < input.Lines.Count; i++)
+                    {
+                        var l = input.Lines[i];
+                        <div class="tl-docline @(l.Remove ? "removed" : "")" data-line>
+                            @if (l.Id is long lid)
+                            {
+                                <input type="hidden" name="input.Lines[@i].Id" value="@lid" />
+                            }
+                            <div class="row g-1">
+                                <div class="col-12"><input class="form-control form-control-sm" name="input.Lines[@i].Description" value="@l.Description" placeholder="Item" maxlength="300" /></div>
+                                <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[@i].Qty" value="@l.Qty" placeholder="Qty" inputmode="decimal" /></div>
+                                <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[@i].Unit" value="@l.Unit" placeholder="Unit" maxlength="20" /></div>
+                                <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[@i].UnitPrice" value="@l.UnitPrice" placeholder="Price" inputmode="decimal" /></div>
+                                <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[@i].LineTotal" value="@l.LineTotal" placeholder="Total" inputmode="decimal" /></div>
+                                <div class="col-6"><input class="form-control form-control-sm" name="input.Lines[@i].Category" value="@l.Category" placeholder="Category" list="ed-linecats" maxlength="60" /></div>
+                                <div class="col-6"><input class="form-control form-control-sm" name="input.Lines[@i].Code" value="@l.Code" placeholder="Code" maxlength="60" /></div>
+                                <div class="col-4"><input class="form-control form-control-sm" name="input.Lines[@i].Vat" value="@l.Vat" placeholder="VAT" inputmode="decimal" /></div>
+                                <div class="col-4"><input class="form-control form-control-sm" name="input.Lines[@i].Discount" value="@l.Discount" placeholder="Discount" inputmode="decimal" /></div>
+                                <div class="col-4 d-flex align-items-center">
+                                    <label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" name="input.Lines[@i].Remove" value="true" checked="@l.Remove" data-lineremove />Remove</label>
+                                </div>
+                                <div class="col-12"><input class="form-control form-control-sm" name="input.Lines[@i].Note" value="@l.Note" placeholder="Note" maxlength="1000" /></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <datalist id="ed-linecats">
+                    @foreach (var c in cats)
+                    {
+                        <option value="@c"></option>
+                    }
+                </datalist>
+                <template data-linetemplate>
+                    <div class="tl-docline" data-line>
+                        <div class="row g-1">
+                            <div class="col-12"><input class="form-control form-control-sm" name="input.Lines[__i__].Description" placeholder="Item" maxlength="300" /></div>
+                            <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[__i__].Qty" placeholder="Qty" inputmode="decimal" /></div>
+                            <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[__i__].Unit" placeholder="Unit" maxlength="20" /></div>
+                            <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[__i__].UnitPrice" placeholder="Price" inputmode="decimal" /></div>
+                            <div class="col-3"><input class="form-control form-control-sm" name="input.Lines[__i__].LineTotal" placeholder="Total" inputmode="decimal" /></div>
+                            <div class="col-6"><input class="form-control form-control-sm" name="input.Lines[__i__].Category" placeholder="Category" list="ed-linecats" maxlength="60" /></div>
+                            <div class="col-6"><input class="form-control form-control-sm" name="input.Lines[__i__].Code" placeholder="Code" maxlength="60" /></div>
+                            <div class="col-4"><input class="form-control form-control-sm" name="input.Lines[__i__].Vat" placeholder="VAT" inputmode="decimal" /></div>
+                            <div class="col-4"><input class="form-control form-control-sm" name="input.Lines[__i__].Discount" placeholder="Discount" inputmode="decimal" /></div>
+                            <div class="col-4 d-flex align-items-center">
+                                <label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" name="input.Lines[__i__].Remove" value="true" data-lineremove />Remove</label>
+                            </div>
+                            <div class="col-12"><input class="form-control form-control-sm" name="input.Lines[__i__].Note" placeholder="Note" maxlength="1000" /></div>
+                        </div>
+                    </div>
+                </template>
+                <p class="small text-body-secondary mt-1 mb-3" data-linesum></p>
+
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <button type="submit" class="btn btn-sm btn-primary" name="then" value="">Save</button>
+                    <button type="submit" class="btn btn-sm btn-success" name="then" value="verify">Save &amp; verify</button>
+                    <button type="submit" class="btn btn-sm btn-outline-success" name="then" value="next">Save, verify &amp; next</button>
+                    <a class="btn btn-sm btn-outline-secondary" href="@Model.DocUrl(doc.Id)">Cancel</a>
+                </div>
+                <p class="small text-body-secondary">A change of the date or place, or of the vehicle, makes the timeline place the photo again.</p>
+            </form>
         }
         else
         {
-            <p class="small text-body-secondary">No fields were read.</p>
-        }
-
-        @if (doc.Lines.Count > 0)
-        {
-            <div class="table-responsive">
+            if (shownFields.Count > 0)
+            {
                 <table class="table table-sm small align-middle">
-                    <thead><tr><th>Item</th><th>Category</th><th class="text-end">Qty</th><th class="text-end">Price</th><th class="text-end">Total</th></tr></thead>
                     <tbody>
-                        @foreach (var l in doc.Lines)
+                        @foreach (var x in shownFields)
                         {
-                            <tr>
-                                <td>@l.Description@(l.Code is string code ? $" ({code})" : "")</td>
-                                <td>@l.Category</td>
-                                <td class="text-end text-nowrap">@(l.Qty?.ToString("0.###", inv)) @l.Unit</td>
-                                <td class="text-end">@(l.UnitPrice?.ToString("0.00##", inv))</td>
-                                <td class="text-end">@(l.LineTotal?.ToString("0.00", inv))</td>
+                            <tr class="@(x.Missing ? "table-warning" : "")">
+                                <th class="fw-normal text-body-secondary">@x.Name@(x.Required ? " *" : "")</th>
+                                <td>@(x.Value ?? (x.Missing ? "not found" : "-"))</td>
                             </tr>
                         }
                     </tbody>
                 </table>
-            </div>
+            }
+            else
+            {
+                <p class="small text-body-secondary">No fields were read.</p>
+            }
+
+            if (doc.Lines.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm small align-middle">
+                        <thead><tr><th>Item</th><th>Category</th><th class="text-end">Qty</th><th class="text-end">Price</th><th class="text-end">Total</th></tr></thead>
+                        <tbody>
+                            @foreach (var l in doc.Lines)
+                            {
+                                <tr>
+                                    <td>@l.Description@(l.Code is string code ? $" ({code})" : "")</td>
+                                    <td>@l.Category</td>
+                                    <td class="text-end text-nowrap">@(l.Qty?.ToString("0.###", inv)) @l.Unit</td>
+                                    <td class="text-end">@(l.UnitPrice?.ToString("0.00##", inv))</td>
+                                    <td class="text-end">@(l.LineTotal?.ToString("0.00", inv))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @* Part 10b: what the office can do with it. *@
+            if (ed is { CanEdit: true })
+            {
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    @if (canChange)
+                    {
+                        <a class="btn btn-sm btn-primary" href="@editUrl">Edit</a>
+                        <form method="post" asp-antiforgery="true" action="@Model.PostUrl("Verify")" class="d-inline">
+                            <input type="hidden" name="stamp" value="@doc.Stamp" />
+                            <button type="submit" class="btn btn-sm btn-success">Verify</button>
+                        </form>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#ed-reject" aria-expanded="false">Reject…</button>
+                    }
+                    @if (doc.Status == ExtractedStatus.Verified && ed.CanReopen)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#ed-reopen" aria-expanded="false">Reopen…</button>
+                    }
+                    @if (doc.Status == ExtractedStatus.Rejected)
+                    {
+                        <form method="post" asp-antiforgery="true" action="@Model.PostUrl("Restore")" class="d-inline">
+                            <input type="hidden" name="stamp" value="@doc.Stamp" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Put back</button>
+                        </form>
+                    }
+                </div>
+                if (doc.Status == ExtractedStatus.Verified && !ed.CanReopen)
+                {
+                    <p class="small text-body-secondary">Verified documents are locked. An Owner, Admin or Manager can reopen it.</p>
+                }
+
+                if (canChange)
+                {
+                    <div class="collapse mb-3" id="ed-reject">
+                        <form method="post" asp-antiforgery="true" action="@Model.PostUrl("Reject")" class="border rounded p-2">
+                            <input type="hidden" name="stamp" value="@doc.Stamp" />
+                            <label class="form-label small mb-1" for="ed-reject-why">Why is it rejected?</label>
+                            <input class="form-control form-control-sm mb-2" id="ed-reject-why" name="reason" maxlength="500" required />
+                            <button type="submit" class="btn btn-sm btn-danger">Reject</button>
+                        </form>
+                    </div>
+                }
+                if (doc.Status == ExtractedStatus.Verified && ed.CanReopen)
+                {
+                    <div class="collapse mb-3" id="ed-reopen">
+                        <form method="post" asp-antiforgery="true" action="@Model.PostUrl("Reopen")" class="border rounded p-2">
+                            <input type="hidden" name="stamp" value="@doc.Stamp" />
+                            <label class="form-label small mb-1" for="ed-reopen-why">Why (optional)</label>
+                            <input class="form-control form-control-sm mb-2" id="ed-reopen-why" name="reason" maxlength="500" />
+                            <button type="submit" class="btn btn-sm btn-secondary">Reopen</button>
+                        </form>
+                    </div>
+                }
+
+                if (canChange)
+                {
+                    <form method="post" asp-antiforgery="true" action="@Model.PostUrl("ReadAgain")" class="border rounded p-2 mb-3"
+                          data-confirm="@(doc.EditedAt is not null ? "This document was changed by hand. Reading it again replaces those changes. Go ahead?" : "")">
+                        <input type="hidden" name="stamp" value="@doc.Stamp" />
+                        <label class="form-label small mb-1" for="ed-readtype">Read again with the AI as</label>
+                        <div class="d-flex gap-2">
+                            <select class="form-select form-select-sm" id="ed-readtype" name="readTypeId">
+                                @foreach (var t in ed.Types)
+                                {
+                                    <option value="@t.Value" selected="@t.Selected">@t.Text</option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Read again</button>
+                        </div>
+                        <div class="form-text">Pick another type to change it. All the document's photos are sent; @(doc.EditedAt is not null ? "its fields and lines are replaced, also the changes made by hand." : "its fields and lines are replaced.")</div>
+                    </form>
+                }
+            }
         }
 
-        @if (Model.Office && d.Extra.Count > 0)
+        @if (Model.Office && !editing && d.Extra.Count > 0)
         {
             <div class="small text-body-secondary mb-1">Also read (not a field of this type)</div>
             <table class="table table-sm small align-middle">
@@ -177,7 +435,41 @@
                     </li>
                 }
             </ul>
-            <p class="small text-body-secondary mb-0">Document @doc.Id · read @TransLogWebApp.Ai.Sast.FromUtc(doc.CreatedAt).ToString("yyyy-MM-dd HH:mm", inv)@(doc.Confidence is double c ? $" · AI confidence {c.ToString("0.00", inv)}" : "")</p>
+            <p class="small text-body-secondary mb-3">
+                Document @doc.Id · read @TransLogWebApp.Ai.Sast.FromUtc(doc.CreatedAt).ToString("yyyy-MM-dd HH:mm", inv)@(doc.Confidence is double c ? $" · AI confidence {c.ToString("0.00", inv)}" : "")
+                @if (doc.EditedAt is DateTime eAt)
+                {
+                    <span> · @(ed?.EditedBy is string eb ? "edited by " + eb : "edited") @TransLogWebApp.Ai.Sast.FromUtc(eAt).ToString("yyyy-MM-dd HH:mm", inv)</span>
+                }
+            </p>
+
+            @if (ed is { History.Count: > 0 })
+            {
+                <details class="mb-3">
+                    <summary class="small fw-semibold">History (@ed.History.Count)</summary>
+                    <ul class="list-unstyled small mt-2 mb-0">
+                        @foreach (var h in ed.History)
+                        {
+                            <li class="tl-dochist">
+                                <div><span class="fw-semibold">@DocText.ActionText(h.Action)</span> · @h.Who · @TransLogWebApp.Ai.Sast.FromUtc(h.At).ToString("yyyy-MM-dd HH:mm", inv)</div>
+                                @if (h.Note is string note)
+                                {
+                                    <div class="text-body-secondary">@note</div>
+                                }
+                                @if (h.Changes.Count > 0)
+                                {
+                                    <ul class="ps-3 mb-0">
+                                        @foreach (var ch in h.Changes)
+                                        {
+                                            <li><span class="text-body-secondary">@ch.F:</span> <del>@(ch.O ?? "-")</del> &rarr; @(ch.N ?? "-")</li>
+                                        }
+                                    </ul>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </details>
+            }
         }
     </div>
 </div>

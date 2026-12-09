@@ -29,6 +29,13 @@ public sealed record DocListView(
 /// <summary>Part 10a: what the shared document partial (_DocumentView) needs.</summary>
 public sealed record DocDetailView(DocDetail Detail, DocFilter Filter, bool Office, string BaseUrl)
 {
+    /// <summary>Part 10b: the editor's part (office only; empty on the driver's page).</summary>
+    public DocEditorInfo? Editor { get; init; }
+
+    /// <summary>Part 10b: where a button posts to (a handler of the document page, keeping the filters).</summary>
+    public string PostUrl(string handler) =>
+        $"{BaseUrl}/{Detail.Doc.Id}?handler={handler}" + (Filter.Any ? "&" + Filter.Query() : "");
+
     public string ListUrl => BaseUrl + (Filter.Any ? "?" + Filter.Query() : "");
 
     public string DocUrl(long id) => DocText.DocUrl(BaseUrl, id, Filter);
@@ -51,6 +58,25 @@ public sealed record DocDetailView(DocDetail Detail, DocFilter Filter, bool Offi
     }
 }
 
+/// <summary>
+/// Part 10b: what the office document page needs to change a document. Editing = the form is shown (Edit button, or
+/// the form came back with an error). Pending = the AI is still to read it again (the type it reads it as, or "").
+/// </summary>
+public sealed record DocEditorInfo(
+    bool CanEdit,
+    bool CanReopen,
+    bool Editing,
+    string? Pending,
+    TransLogWebApp.Ai.DocTypeDefinition? Def,
+    DocEditInput Input,
+    List<SelectListItem> Types,
+    List<SelectListItem> Vehicles,
+    List<SelectListItem> Drivers,
+    List<DocLogView> History,
+    string? VerifiedBy,
+    string? EditedBy,
+    string? Error);
+
 /// <summary>Part 10a: small texts shared by the document pages.</summary>
 public static class DocText
 {
@@ -70,6 +96,27 @@ public static class DocText
         ExtractedStatus.Rejected => "text-bg-danger",
         _ => "text-bg-light border",
     };
+
+    /// <summary>Part 10b: what happened, for the history.</summary>
+    public static string ActionText(DocumentLogAction a) => a switch
+    {
+        DocumentLogAction.Edited => "Edited",
+        DocumentLogAction.Verified => "Verified",
+        DocumentLogAction.Reopened => "Reopened",
+        DocumentLogAction.Rejected => "Rejected",
+        DocumentLogAction.Restored => "Put back",
+        DocumentLogAction.ReadAgainAsked => "Read again asked",
+        DocumentLogAction.ReadByAi => "Read by the AI",
+        _ => a.ToString(),
+    };
+
+    /// <summary>Part 10b: the kind of box a slot gets on the edit form.</summary>
+    public static string InputType(string slot) =>
+        slot.StartsWith("Date", StringComparison.Ordinal) ? "datetime-local" : "text";
+
+    /// <summary>Part 10b: numbers get a text box with the number keyboard ("1 234,50" is fine too).</summary>
+    public static bool IsNumber(string slot) =>
+        slot.StartsWith("Money", StringComparison.Ordinal) || slot.StartsWith("Num", StringComparison.Ordinal);
 
     public static string RoleText(DocumentMediaRole r) => r switch
     {
