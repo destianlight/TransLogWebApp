@@ -1010,6 +1010,45 @@ namespace TransLogWebApp.Data.Migrations
                     b.ToTable("DocumentLines");
                 });
 
+            modelBuilder.Entity("TransLogWebApp.Data.DocumentMedia", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("AddedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AddedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("DocumentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MediaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaId");
+
+                    b.HasIndex("DocumentId", "MediaId")
+                        .IsUnique();
+
+                    b.ToTable("DocumentMedia", (string)null);
+                });
+
             modelBuilder.Entity("TransLogWebApp.Data.DocumentType", b =>
                 {
                     b.Property<int>("Id")
@@ -2550,6 +2589,25 @@ namespace TransLogWebApp.Data.Migrations
                     b.Navigation("Document");
                 });
 
+            modelBuilder.Entity("TransLogWebApp.Data.DocumentMedia", b =>
+                {
+                    b.HasOne("TransLogWebApp.Data.Document", "Document")
+                        .WithMany("Photos")
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TransLogWebApp.Data.Media", "Media")
+                        .WithMany()
+                        .HasForeignKey("MediaId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Document");
+
+                    b.Navigation("Media");
+                });
+
             modelBuilder.Entity("TransLogWebApp.Data.DocumentTypeHistory", b =>
                 {
                     b.HasOne("TransLogWebApp.Data.DocumentType", null)
@@ -2878,6 +2936,8 @@ namespace TransLogWebApp.Data.Migrations
             modelBuilder.Entity("TransLogWebApp.Data.Document", b =>
                 {
                     b.Navigation("Lines");
+
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.Event", b =>
