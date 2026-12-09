@@ -232,7 +232,7 @@
                         }
                         @foreach (var d in it.Documents)
                         {
-                            <div class="fw-semibold mt-1">@d.TypeName @if (Model.Office && d.NeedsReview) { <span class="badge text-bg-warning">Check this</span> }</div>
+                            <div class="fw-semibold mt-1"><a href="@(Model.Office ? "/company" : "/driver")/documents/@d.Id">@d.TypeName</a> @if (Model.Office && d.NeedsReview) { <span class="badge text-bg-warning">Check this</span> }</div>
                             @if (d.Fields.Count > 0)
                             {
                                 <table class="table table-sm small align-middle mb-1">

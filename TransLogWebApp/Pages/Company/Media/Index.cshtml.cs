@@ -125,6 +125,8 @@ public class IndexModel(AppDbContext db, MediaStorage storage, ILogger<IndexMode
             // The rows first (they point at their fixes), then the fixes, in one go.
             await using (var tx = await db.Database.BeginTransactionAsync())
             {
+                // Part 10a: out of any document first (a document whose cover this is goes with the photo's analysis).
+                await db.DocumentMedia.Where(l => found.Contains(l.MediaId)).ExecuteDeleteAsync();
                 db.Media.RemoveRange(items);
                 await db.SaveChangesAsync();
                 await db.GpsFixes

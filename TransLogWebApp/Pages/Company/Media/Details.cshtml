@@ -177,6 +177,17 @@
                     var an = Model.Analysis;
                     <div class="tl-card mt-4">
                         <h2 class="h6 mb-2"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cpu"></use></svg> AI</h2>
+                        @if (Model.InDocument is { } inDoc)
+                        {
+                            @* Part 10a: the document page shows all photos of the document. *@
+                            <p class="small mb-2">
+                                <a href="/company/documents/@inDoc.Id"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg> Open document @inDoc.Id</a>
+                                @if (inDoc.Role != DocumentMediaRole.Cover)
+                                {
+                                    <span class="text-body-secondary">(this photo is a @(inDoc.Role == DocumentMediaRole.Page ? "page" : "retake") of it)</span>
+                                }
+                            </p>
+                        }
                         @if (an is null)
                         {
                             var aiNote = Model.Job?.State switch

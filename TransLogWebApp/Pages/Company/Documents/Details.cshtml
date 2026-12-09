@@ -1,0 +1,17 @@
+@page "/company/documents/{id:long}"
+@model TransLogWebApp.Pages.Company.Documents.DetailsModel
+@{
+    ViewData["Title"] = $"{Model.View.Detail.TypeName} {Model.View.Detail.Doc.Id}";
+    ViewData["Area"] = "company";
+}
+<link rel="stylesheet" href="/css/documents.css?v=10a" />
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1100px">
+        <partial name="_DocumentView" model="Model.View" />
+    </div>
+</section>
+
+@section Scripts {
+    <script src="/js/doc-viewer.js?v=10a"></script>
+}

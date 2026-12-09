@@ -26,6 +26,14 @@ public static class DbInitializer
         if ((await db.Database.GetPendingMigrationsAsync()).Any())
             await db.Database.MigrateAsync();
 
+        // Part 10a: every document has its own photo as its cover in DocumentMedia (documents from before part 10a).
+        var added = await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO DocumentMedia (DocumentId, MediaId, Seq, Role, AddedBy, AddedAt) " +
+            "SELECT d.Id, d.MediaId, 0, 0, 0, d.CreatedAt FROM Documents d " +
+            "WHERE NOT EXISTS (SELECT 1 FROM DocumentMedia l WHERE l.DocumentId = d.Id AND l.MediaId = d.MediaId)");
+        if (added > 0)
+            logger.LogInformation("Part 10a: {Count} documents got their photo as cover.", added);
+
         var roles = sp.GetRequiredService<RoleManager<AppRole>>();
         foreach (var name in Roles.All)
         {

@@ -81,7 +81,31 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             Place: place,
             Vehicle: VehicleText(m.Vehicle));
 
-        var result = await analyser.AnalyseAsync(bytes, hints, m.CompanyId, m.Id, ct);
+        // Part 10a: when this photo is the cover of a document that has more photos (retakes, pages), the AI reads them
+        // all together. A verified document is not read again, so its other photos are not sent.
+        var photos = new List<byte[]> { bytes };
+        var coverOf = await db.DocumentMedia.AsNoTracking()
+            .Where(l => l.MediaId == m.Id && l.Role == DocumentMediaRole.Cover && l.Document!.CompanyId == m.CompanyId
+                        && l.Document.Status != ExtractedStatus.Verified)
+            .Select(l => (long?)l.DocumentId)
+            .FirstOrDefaultAsync(ct);
+        if (coverOf is long docId)
+        {
+            var others = await db.DocumentMedia.AsNoTracking()
+                .Where(l => l.DocumentId == docId && l.MediaId != m.Id && l.Media!.Kind == MediaKind.Photo && l.Media.FilePath != null)
+                .OrderBy(l => l.Seq).ThenBy(l => l.Id)
+                .Select(l => l.Media!.FilePath!)
+                .Take(PhotoAnalyser.MaxPhotos - 1)
+                .ToListAsync(ct);
+            foreach (var file in others)
+            {
+                var other = storage.FullPath(file);
+                if (File.Exists(other))
+                    photos.Add(await File.ReadAllBytesAsync(other, ct));
+            }
+        }
+
+        var result = await analyser.AnalyseAsync(photos, hints, m.CompanyId, m.Id, ct);
         if (!result.Ok)
         {
             return result.Failure switch
@@ -155,9 +179,19 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             analysis.TopEventHintSource = DocumentSlots.Cut(best?.Source, 30);
         }
 
+        // Part 10a: the documents already read from this photo (it is their cover), and whether the photo is a retake or
+        // page of another document. A verified document is locked: it stays as it is and no new one is made. A photo
+        // that is part of another document makes no document of its own (that document is read from its cover).
+        var mine = await db.Documents.Include(d => d.Lines)
+            .Where(d => d.CompanyId == m.CompanyId && d.MediaId == m.Id)
+            .OrderBy(d => d.DocIndex).ThenBy(d => d.Id)
+            .ToListAsync(ct);
+        var locked = mine.Any(d => d.Status == ExtractedStatus.Verified);
+        var partOfOther = await db.DocumentMedia.AnyAsync(l => l.MediaId == m.Id && l.Role != DocumentMediaRole.Cover, ct);
+
         // The document (one per photo; the router's type is enforced).
         Document? doc = null;
-        if (analysis.Kind == "document" && result.DocType is string docTypeKey)
+        if (analysis.Kind == "document" && result.DocType is string docTypeKey && !locked && !partOfOther)
         {
             var type = await db.DocumentTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Key == docTypeKey, ct);
             var def = type is null ? null : DocTypeDefinitions.Parse(type.Definition, out _);
@@ -248,7 +282,11 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         var oldIds = await db.MediaAnalyses.Where(a => a.MediaId == m.Id && a.IsCurrent).Select(a => a.Id).ToListAsync(ct);
         if (oldIds.Count > 0)
         {
-            await db.Documents.Where(d => oldIds.Contains(d.MediaAnalysisId)).ExecuteDeleteAsync(ct);
+            // Part 10a: the photo's own documents are handled below (kept, read again in place, or removed).
+            var mineIds = mine.Select(d => d.Id).ToList();
+            await db.Documents
+                .Where(d => oldIds.Contains(d.MediaAnalysisId) && !mineIds.Contains(d.Id) && d.Status != ExtractedStatus.Verified)
+                .ExecuteDeleteAsync(ct);
             await db.Readings.Where(r => oldIds.Contains(r.MediaAnalysisId)).ExecuteDeleteAsync(ct);
             await db.CheckAnswers.Where(c => oldIds.Contains(c.MediaAnalysisId)).ExecuteDeleteAsync(ct);
             await db.MediaAnalyses.Where(a => oldIds.Contains(a.Id))
@@ -256,10 +294,45 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         }
 
         db.MediaAnalyses.Add(analysis);
-        if (doc is not null)
+
+        // Part 10a: verified documents move to the new analysis unchanged. An unverified one is read again in place: it
+        // keeps its id, its photos and its first date; its fields and lines are replaced. Any other is removed.
+        var target = doc is null ? null : mine.FirstOrDefault(d => d.Status != ExtractedStatus.Verified);
+        foreach (var d in mine)
+        {
+            if (d.Status == ExtractedStatus.Verified)
+                d.MediaAnalysis = analysis;
+            else if (d != target)
+                db.Documents.Remove(d);
+        }
+        if (doc is not null && target is not null)
+        {
+            doc.Id = target.Id;
+            doc.DocIndex = target.DocIndex;
+            doc.CreatedAt = target.CreatedAt;
+            doc.MediaAnalysisId = target.MediaAnalysisId;
+            db.Entry(target).CurrentValues.SetValues(doc);
+            target.MediaAnalysis = analysis;
+            db.DocumentLines.RemoveRange(target.Lines.ToList());
+            foreach (var line in doc.Lines)
+            {
+                line.DocumentId = target.Id;
+                db.DocumentLines.Add(line);
+            }
+        }
+        else if (doc is not null)
         {
             doc.MediaAnalysis = analysis;
             db.Documents.Add(doc);
+            db.DocumentMedia.Add(new DocumentMedia
+            {
+                Document = doc,
+                MediaId = m.Id,
+                Seq = 0,
+                Role = DocumentMediaRole.Cover,
+                AddedBy = DocumentMediaBy.Ai,
+                AddedAt = now,
+            });
         }
         foreach (var r in readings)
         {

@@ -20,7 +20,11 @@ public sealed record FeedItem(
 }
 
 /// <summary>Part 8c: a document on an event card: its type, its fields (by the type's definition) and its lines.</summary>
-public sealed record FeedDocument(string TypeName, bool NeedsReview, List<(string Name, string Value)> Fields, List<DocumentLine> Lines);
+public sealed record FeedDocument(string TypeName, bool NeedsReview, List<(string Name, string Value)> Fields, List<DocumentLine> Lines)
+{
+    /// <summary>Part 10a: for the link to the document page.</summary>
+    public long Id { get; init; }
+}
 
 /// <summary>Part 9a: one company check on an event card.</summary>
 public sealed record FeedCheck(
@@ -228,7 +232,7 @@ public class TimelineFeed(AppDbContext db)
                         fields.Add((f.Name, value));
                 }
             }
-            return new FeedDocument(name, d.NeedsReview, fields, d.Lines.OrderBy(l => l.LineNo).ToList());
+            return new FeedDocument(name, d.NeedsReview, fields, d.Lines.OrderBy(l => l.LineNo).ToList()) { Id = d.Id };
         }
 
         var list = new List<FeedEvent>();

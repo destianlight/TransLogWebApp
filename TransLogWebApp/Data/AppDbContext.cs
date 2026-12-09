@@ -68,6 +68,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<DocumentLine> DocumentLines => Set<DocumentLine>();
 
+    public DbSet<DocumentMedia> DocumentMedia => Set<DocumentMedia>();
+
     public DbSet<Reading> Readings => Set<Reading>();
 
     public DbSet<CheckAnswer> CheckAnswers => Set<CheckAnswer>();
@@ -358,6 +360,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             l.Property(x => x.Discount).HasPrecision(18, 2);
             l.Property(x => x.Vat).HasPrecision(18, 2);
             l.Property(x => x.LineTotal).HasPrecision(18, 2);
+        });
+
+        // Part 10a: the photos of a document. Deleting a document drops its links; a photo still in a document cannot be
+        // deleted on its own (SQL Server allows only one cascade path from Media), so the delete pages remove the links first.
+        b.Entity<DocumentMedia>(l =>
+        {
+            l.ToTable("DocumentMedia");
+            l.HasOne(x => x.Document).WithMany(x => x.Photos).HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
+            l.HasOne(x => x.Media).WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.NoAction);
+            l.HasIndex(x => new { x.DocumentId, x.MediaId }).IsUnique();
+            l.HasIndex(x => x.MediaId);
         });
 
         b.Entity<Reading>(r =>

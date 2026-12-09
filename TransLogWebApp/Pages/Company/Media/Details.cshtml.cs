@@ -53,6 +53,9 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
 
     public List<Reading> Readings { get; private set; } = [];
 
+    /// <summary>Part 10a: the document this photo is in (its main photo, a retake or a page), for a link to it.</summary>
+    public (long Id, DocumentMediaRole Role)? InDocument { get; private set; }
+
     public List<CheckAnswer> Checks { get; private set; } = [];
 
     public long? OlderId { get; private set; }
@@ -141,6 +144,8 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
         // The row first (it points at its fixes), then the fixes, in one go.
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
+            // Part 10a: out of any document first (a document whose cover this is goes with the photo's analysis).
+            await db.DocumentMedia.Where(l => l.MediaId == id).ExecuteDeleteAsync();
             db.Media.Remove(m);
             await db.SaveChangesAsync();
             await db.GpsFixes.Where(g => g.MediaId == id && g.CompanyId == companyId).ExecuteDeleteAsync();
@@ -161,6 +166,13 @@ public class DetailsModel(AppDbContext db, MediaStorage storage, ILogger<Details
     private async Task LoadAiAsync(long mediaId)
     {
         Job = await db.MediaJobs.AsNoTracking().FirstOrDefaultAsync(j => j.MediaId == mediaId && j.JobType == MediaJobType.Analyse);
+        var link = await db.DocumentMedia.AsNoTracking()
+            .Where(l => l.MediaId == mediaId)
+            .OrderBy(l => l.Role)
+            .Select(l => new { l.DocumentId, l.Role })
+            .FirstOrDefaultAsync();
+        if (link is not null)
+            InDocument = (link.DocumentId, link.Role);
         Analysis = await db.MediaAnalyses.AsNoTracking().FirstOrDefaultAsync(a => a.MediaId == mediaId && a.IsCurrent);
         if (Analysis is null)
             return;

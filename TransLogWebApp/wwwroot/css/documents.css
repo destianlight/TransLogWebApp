@@ -1,0 +1,16 @@
+/* Part 10a: the Documents list and document page (office and driver). */
+.tl-doctotals { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: .6rem .9rem; border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--bs-secondary-bg); font-size: .9rem; }
+.tl-docrow { display: flex; gap: .9rem; align-items: flex-start; padding: .6rem; }
+.tl-docrow .min-w-0, .min-w-0 { min-width: 0; }
+.tl-docthumb { position: relative; flex: 0 0 72px; width: 72px; height: 72px; border-radius: .4rem; overflow: hidden; background: var(--bs-secondary-bg); }
+.tl-docthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tl-doccount { position: absolute; right: 3px; bottom: 3px; }
+.tl-dockey { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+
+.tl-docview { overflow: auto; max-height: 78vh; border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--bs-secondary-bg); text-align: center; }
+.tl-docview img { width: 100%; height: auto; display: block; transition: transform .2s; transform-origin: center center; cursor: zoom-in; }
+.tl-docview.zoomed img { width: 220%; max-width: none; cursor: zoom-out; }
+.tl-docstrip { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; }
+.tl-docstripbtn { flex: 0 0 auto; width: 88px; padding: 0; border: 2px solid transparent; border-radius: .4rem; background: none; text-align: center; color: inherit; }
+.tl-docstripbtn img { width: 100%; height: 70px; object-fit: cover; border-radius: .3rem; display: block; }
+.tl-docstripbtn.active { border-color: var(--tl-orange, #f47c20); }

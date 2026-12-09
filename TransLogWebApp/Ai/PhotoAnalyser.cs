@@ -44,9 +44,22 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
     private const int RouterMaxTokens = 300;
     private const int ExtractMaxTokens = 4000;
 
-    public async Task<PhotoResult> AnalyseAsync(byte[] photo, PhotoHints hints, int? companyId = null, long? mediaId = null,
+    /// <summary>Most AI providers take only a few pictures per call; more photos of one document than this are left out.</summary>
+    public const int MaxPhotos = 4;
+
+    public Task<PhotoResult> AnalyseAsync(byte[] photo, PhotoHints hints, int? companyId = null, long? mediaId = null,
+        CancellationToken ct = default) =>
+        AnalyseAsync(new[] { photo }, hints, companyId, mediaId, ct);
+
+    /// <summary>
+    /// Part 10a: several photos of ONE document (the first is the main one, the others are retakes or more pages). The
+    /// router looks at the first photo only; the extractor gets them all in one call and reads the clearest one.
+    /// </summary>
+    public async Task<PhotoResult> AnalyseAsync(IReadOnlyList<byte[]> photos, PhotoHints hints, int? companyId = null, long? mediaId = null,
         CancellationToken ct = default)
     {
+        if (photos.Count == 0)
+            throw new ArgumentException("At least one photo is needed.", nameof(photos));
         var calls = new List<AiCall>();
         var used = new List<string>();
         var provider = await providers.GlobalAsync(ct);
@@ -61,7 +74,8 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
             new(false, null, null, null, failure, error) { Calls = calls, Prompts = Used(), Provider = provider };
         string? Used() => used.Count == 0 ? null : string.Join(", ", used);
 
-        var image = new AiImage(photo, DeepSeekClient.PhotoMime(photo));
+        var images = photos.Take(MaxPhotos).Select(p => new AiImage(p, DeepSeekClient.PhotoMime(p))).ToList();
+        IReadOnlyList<AiImage> first = new[] { images[0] };
         var docTypes = await AiPromptText.ActiveDocTypesAsync(db);
 
         // ---- Call 1: the router ----
@@ -73,7 +87,7 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
             ["DocTypeList"] = AiPromptText.DocTypeListText(docTypes),
         });
         used.Add($"{routerPrompt.Key} v{routerPrompt.Version}");
-        var routed = await AskAsync(client, provider, routerPrompt, routerText, "Classify this photo.", image,
+        var routed = await AskAsync(client, provider, routerPrompt, routerText, "Classify this photo.", first,
             RouterMaxTokens, companyId, mediaId, calls, ct);
         if (!routed.Ok)
             return Fail(routed.Failure, routed.Error);
@@ -132,7 +146,12 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
         // ---- Call 2: the extractor ----
         var text = AiPromptText.Compose(prompt.Key, prompt.Text, values);
         used.Add($"{prompt.Key} v{prompt.Version}");
-        var answer = await AskAsync(client, provider, prompt, text, "Analyse this photo.", image,
+        // Part 10a: several photos only make sense for a document; anything else is read from the first photo.
+        var several = kind == "document" && images.Count > 1;
+        var userText = several
+            ? $"Analyse this document. These {images.Count} photos all show the SAME document: the first is the main photo, the others are retakes or more pages. Give ONE document: for each value use the photo where it is clearest."
+            : "Analyse this photo.";
+        var answer = await AskAsync(client, provider, prompt, text, userText, several ? images : first,
             ExtractMaxTokens, companyId, mediaId, calls, ct);
         if (!answer.Ok)
             return Fail(answer.Failure, answer.Error);
@@ -142,7 +161,7 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
 
     /// <summary>One call, logged. A bad answer (empty, cut off, not json) is asked once more.</summary>
     private async Task<AiAnswer> AskAsync(IAiClient client, AiProvider provider, AiPrompt prompt, string system, string user,
-        AiImage image, int maxTokens, int? companyId, long? mediaId, List<AiCall> calls, CancellationToken ct)
+        IReadOnlyList<AiImage> images, int maxTokens, int? companyId, long? mediaId, List<AiCall> calls, CancellationToken ct)
     {
         AiAnswer answer;
         var attempt = 0;
@@ -150,7 +169,7 @@ public class PhotoAnalyser(AppDbContext db, AiProviders providers, AiLog log)
         {
             attempt++;
             var started = DateTime.UtcNow;
-            answer = await client.AskAsync(new AiRequest(system, user, new[] { image }, prompt.Think, maxTokens), ct);
+            answer = await client.AskAsync(new AiRequest(system, user, images, prompt.Think, maxTokens), ct);
             calls.Add(await log.AddAsync(provider, prompt.Key, prompt.Version, prompt.Think, answer, started, companyId, mediaId, ct: ct));
         }
         while (answer.Failure == AiFailure.BadAnswer && attempt < 2);

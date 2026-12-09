@@ -197,6 +197,7 @@ builder.Services.AddScoped<TransLogWebApp.Timeline.EventChecker>();
 builder.Services.AddHostedService<TransLogWebApp.Timeline.TimelineWorker>();
 // Part 8c: the timeline screens (feed and office corrections).
 builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineFeed>();
+builder.Services.AddScoped<TransLogWebApp.Documents.DocumentLists>();
 builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineEditor>();
 builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineMap>();
 

@@ -265,6 +265,62 @@ public class Document
     public DateTime CreatedAt { get; set; }
 
     public List<DocumentLine> Lines { get; set; } = [];
+
+    /// <summary>Part 10a: the photos of this document (the cover first, then retakes and pages).</summary>
+    public List<DocumentMedia> Photos { get; set; } = [];
+}
+
+/// <summary>Part 10a: what a photo is to its document. Stored as a number; only add new values at the end.</summary>
+public enum DocumentMediaRole
+{
+    /// <summary>The photo the document was first read from (= Document.MediaId).</summary>
+    Cover = 0,
+
+    /// <summary>Another photo of the same document (a better shot for the AI).</summary>
+    Retake = 1,
+
+    /// <summary>Another page of the same document.</summary>
+    Page = 2,
+}
+
+/// <summary>Part 10a: who linked a photo to a document. Stored as a number; only add new values at the end.</summary>
+public enum DocumentMediaBy
+{
+    Ai = 0,
+
+    Office = 1,
+
+    Driver = 2,
+}
+
+/// <summary>
+/// Part 10a: a photo of a document. A document can have several photos (retakes, pages); the AI reads them together.
+/// The cover row is the document's own photo (Document.MediaId). A photo is in a document at most once.
+/// </summary>
+public class DocumentMedia
+{
+    public long Id { get; set; }
+
+    public long DocumentId { get; set; }
+
+    public Document? Document { get; set; }
+
+    public long MediaId { get; set; }
+
+    public Media? Media { get; set; }
+
+    /// <summary>0 for the cover, then 1, 2 … in the order the photos were added.</summary>
+    public int Seq { get; set; }
+
+    public DocumentMediaRole Role { get; set; }
+
+    public DocumentMediaBy AddedBy { get; set; }
+
+    /// <summary>The office user who linked it (empty for the AI).</summary>
+    public int? AddedByUserId { get; set; }
+
+    /// <summary>UTC.</summary>
+    public DateTime AddedAt { get; set; }
 }
 
 /// <summary>Part 7a3: one product or item on a document. Fixed columns; anything else readable goes in Note or ExtraJson.</summary>
