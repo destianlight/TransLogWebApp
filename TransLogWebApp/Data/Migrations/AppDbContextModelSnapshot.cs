@@ -17,7 +17,7 @@ namespace TransLogWebApp.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -692,6 +692,19 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NeedDocumentTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NeedMediaKind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NeedReadingType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("Question")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -709,10 +722,14 @@ namespace TransLogWebApp.Data.Migrations
 
                     b.HasIndex("EventTypeId");
 
+                    b.HasIndex("NeedDocumentTypeId");
+
                     b.HasIndex("CompanyId", "IsActive");
 
                     b.ToTable("CompanyChecks", t =>
                         {
+                            t.HasCheckConstraint("CK_CompanyChecks_EventKinds", "[Kind] = 0 OR [EventTypeId] IS NOT NULL");
+
                             t.HasCheckConstraint("CK_CompanyChecks_OneTarget", "([DocumentTypeId] IS NULL AND [EventTypeId] IS NOT NULL) OR ([DocumentTypeId] IS NOT NULL AND [EventTypeId] IS NULL)");
                         });
                 });
@@ -1144,6 +1161,12 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<double?>("CentreLng")
                         .HasColumnType("float");
 
+                    b.Property<DateTime?>("ChecksAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ChecksMissing")
+                        .HasColumnType("int");
+
                     b.Property<int>("CompanyId")
                         .HasColumnType("int");
 
@@ -1204,6 +1227,8 @@ namespace TransLogWebApp.Data.Migrations
 
                     b.HasIndex("EventTypeId");
 
+                    b.HasIndex("CompanyId", "ChecksMissing");
+
                     b.HasIndex("CompanyId", "FirstAt");
 
                     b.HasIndex("DriverId", "FirstAt");
@@ -1213,6 +1238,56 @@ namespace TransLogWebApp.Data.Migrations
                     b.HasIndex("VehicleId", "Status");
 
                     b.ToTable("Events");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.EventCheck", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CompanyCheckId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<long>("EventId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("MetByMediaId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Office")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("OfficeAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("OfficeByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OfficeNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyCheckId");
+
+                    b.HasIndex("EventId", "CompanyCheckId")
+                        .IsUnique();
+
+                    b.ToTable("EventChecks");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.EventGroup", b =>
@@ -2439,11 +2514,18 @@ namespace TransLogWebApp.Data.Migrations
                         .HasForeignKey("EventTypeId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("TransLogWebApp.Data.DocumentType", "NeedDocumentType")
+                        .WithMany()
+                        .HasForeignKey("NeedDocumentTypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Company");
 
                     b.Navigation("DocumentType");
 
                     b.Navigation("EventType");
+
+                    b.Navigation("NeedDocumentType");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.Document", b =>
@@ -2521,6 +2603,25 @@ namespace TransLogWebApp.Data.Migrations
                     b.Navigation("EventType");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("TransLogWebApp.Data.EventCheck", b =>
+                {
+                    b.HasOne("TransLogWebApp.Data.CompanyCheck", "CompanyCheck")
+                        .WithMany()
+                        .HasForeignKey("CompanyCheckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TransLogWebApp.Data.Event", "Event")
+                        .WithMany("Checks")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CompanyCheck");
+
+                    b.Navigation("Event");
                 });
 
             modelBuilder.Entity("TransLogWebApp.Data.EventLog", b =>
@@ -2781,6 +2882,8 @@ namespace TransLogWebApp.Data.Migrations
 
             modelBuilder.Entity("TransLogWebApp.Data.Event", b =>
                 {
+                    b.Navigation("Checks");
+
                     b.Navigation("Media");
                 });
 #pragma warning restore 612, 618
