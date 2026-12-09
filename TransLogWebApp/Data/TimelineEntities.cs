@@ -134,6 +134,14 @@ public class Event
     public DateTime UpdatedAt { get; set; }
 
     public List<EventMedia> Media { get; set; } = [];
+
+    /// <summary>Part 9a: UTC, when its company checks were last worked out. Empty or older than UpdatedAt = look again.</summary>
+    public DateTime? ChecksAt { get; set; }
+
+    /// <summary>Part 9a: checks Missing or Unclear that the office has not sorted out (0 = nothing to warn about).</summary>
+    public int ChecksMissing { get; set; }
+
+    public List<EventCheck> Checks { get; set; } = [];
 }
 
 /// <summary>Part 8a: a media item in an event. A media item is in at most one event (unique). Documents and readings
@@ -189,4 +197,78 @@ public class EventLog
 
     /// <summary>UTC.</summary>
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>Part 9a: how a company check stands on an event. Stored as a number; never reorder.</summary>
+public enum EventCheckStatus
+{
+    /// <summary>Not met yet, but the event is still open: the driver may still send it.</summary>
+    Waiting = 0,
+
+    Met = 1,
+
+    /// <summary>Not met and the event is over.</summary>
+    Missing = 2,
+
+    /// <summary>A photo question the AI could not answer for sure (and no photo said yes).</summary>
+    Unclear = 3,
+}
+
+/// <summary>Part 9a: what the office said about a check on an event. Stored as a number; never reorder.</summary>
+public enum EventCheckOffice
+{
+    None = 0,
+
+    /// <summary>The office says it was met.</summary>
+    Done = 1,
+
+    /// <summary>The office says it does not apply to this event (a reason is required).</summary>
+    NotNeeded = 2,
+}
+
+/// <summary>
+/// Part 9a: one company check on one event, worked out by <c>EventChecker</c> from the event's media whenever the event
+/// changes. The office can mark it done or not needed; that locks the event, so it survives rebuilds (Unlock gives it
+/// back, and the marks go with it).
+/// </summary>
+public class EventCheck
+{
+    public const int MaxNote = 300;
+
+    public const int MaxDetail = 100;
+
+    public long Id { get; set; }
+
+    public long EventId { get; set; }
+
+    public Event? Event { get; set; }
+
+    public int CompanyCheckId { get; set; }
+
+    public CompanyCheck? CompanyCheck { get; set; }
+
+    public EventCheckStatus Status { get; set; }
+
+    /// <summary>The media item that met it (no link: the item may be deleted).</summary>
+    public long? MetByMediaId { get; set; }
+
+    /// <summary>What met it, e.g. "photo 14:51" or "412 801 km".</summary>
+    [MaxLength(MaxDetail)]
+    public string? Detail { get; set; }
+
+    public EventCheckOffice Office { get; set; }
+
+    [MaxLength(MaxNote)]
+    public string? OfficeNote { get; set; }
+
+    public int? OfficeByUserId { get; set; }
+
+    /// <summary>UTC.</summary>
+    public DateTime? OfficeAt { get; set; }
+
+    /// <summary>UTC, when it was last worked out.</summary>
+    public DateTime CheckedAt { get; set; }
+
+    /// <summary>Needs the office: missing or unclear, and not sorted out by them.</summary>
+    public bool IsOpen => Office == EventCheckOffice.None && Status is EventCheckStatus.Missing or EventCheckStatus.Unclear;
 }

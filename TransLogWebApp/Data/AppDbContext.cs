@@ -78,6 +78,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<EventLog> EventLogs => Set<EventLog>();
 
+    public DbSet<EventCheck> EventChecks => Set<EventCheck>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -306,7 +308,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             c.HasOne(x => x.Company).WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
             c.HasOne(x => x.DocumentType).WithMany().HasForeignKey(x => x.DocumentTypeId).OnDelete(DeleteBehavior.Restrict);
             c.HasOne(x => x.EventType).WithMany().HasForeignKey(x => x.EventTypeId).OnDelete(DeleteBehavior.Restrict);
+            c.HasOne(x => x.NeedDocumentType).WithMany().HasForeignKey(x => x.NeedDocumentTypeId).OnDelete(DeleteBehavior.Restrict);
             c.HasIndex(x => new { x.CompanyId, x.IsActive });
+            // Part 9a: a check of the event kinds (document, reading, photo or video) is always for an event type.
+            c.ToTable(t => t.HasCheckConstraint("CK_CompanyChecks_EventKinds", "[Kind] = 0 OR [EventTypeId] IS NOT NULL"));
             // Exactly one of the two: a check is for a document type or for an event type.
             c.ToTable(t => t.HasCheckConstraint("CK_CompanyChecks_OneTarget",
                 "([DocumentTypeId] IS NULL AND [EventTypeId] IS NOT NULL) OR ([DocumentTypeId] IS NOT NULL AND [EventTypeId] IS NULL)"));
@@ -381,6 +386,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(x => new { x.VehicleId, x.Status });
             e.HasIndex(x => new { x.DriverId, x.FirstAt });
             e.HasIndex(x => new { x.CompanyId, x.FirstAt });
+            e.HasIndex(x => new { x.CompanyId, x.ChecksMissing });
+        });
+
+        // Part 9a: how each company check stands on each event. Goes with its event (a rebuild removes and remakes them).
+        b.Entity<EventCheck>(c =>
+        {
+            c.HasOne(x => x.Event).WithMany(x => x.Checks).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
+            c.HasOne(x => x.CompanyCheck).WithMany().HasForeignKey(x => x.CompanyCheckId).OnDelete(DeleteBehavior.Restrict);
+            c.HasIndex(x => new { x.EventId, x.CompanyCheckId }).IsUnique();
         });
 
         b.Entity<EventMedia>(l =>

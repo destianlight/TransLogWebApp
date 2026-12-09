@@ -13,7 +13,7 @@ public sealed record MoveTarget(long Id, string Text);
 /// timeline: its part of the vehicle's timeline is rebuilt from the event's start.
 /// Only Owner, Admin and Manager may correct (checked by the page).
 /// </summary>
-public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineState state)
+public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineState state, EventChecker checker)
 {
     /// <summary>How far from the item's time other events are offered as a target for "Move item".</summary>
     public static readonly TimeSpan MoveWindow = TimeSpan.FromHours(48);
@@ -33,7 +33,7 @@ public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
         Lock(e, userId, userName, "Confirmed.");
         e.ConfirmedAt = DateTime.UtcNow;
         e.ConfirmedByUserId = userId;
-        await SaveAsync(ct);
+        await SaveAsync(ct, e.Id);
         return null;
     }
 
@@ -56,7 +56,7 @@ public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
             }
         }
         Lock(e, userId, userName, $"Type {old} changed to {type.Name}.");
-        await SaveAsync(ct);
+        await SaveAsync(ct, e.Id);
         return null;
     }
 
@@ -80,7 +80,7 @@ public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
         e.EndAt = end;
         e.EndSource = end is null ? TimeSource.None : TimeSource.Office;
         Lock(e, userId, userName, $"Times set: {Show(start)} to {Show(end)}.");
-        await SaveAsync(ct);
+        await SaveAsync(ct, e.Id);
         return null;
     }
 
@@ -182,7 +182,58 @@ public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        await checker.CheckAsync(left ? new[] { source.Id, target.Id } : new[] { target.Id }, ct);
         state.Wake();
+        return null;
+    }
+
+    /// <summary>
+    /// Part 9a: the office sorts out a company check on an event: "done" (it was met), "notneeded" (it does not apply here,
+    /// a reason is required) or "undo" (back to what the photos show). Locks the event, so the mark survives rebuilds.
+    /// </summary>
+    public async Task<string?> MarkCheckAsync(int companyId, long eventId, long eventCheckId, string? mark, string? note, int userId,
+        string userName, CancellationToken ct)
+    {
+        if (await FindAsync(companyId, eventId, ct) is not Event e)
+            return "That event was not found.";
+        var row = await db.EventChecks.Include(r => r.CompanyCheck)
+            .FirstOrDefaultAsync(r => r.Id == eventCheckId && r.EventId == e.Id, ct);
+        if (row is null)
+            return "That check is no longer on this event.";
+        var text = string.Join(' ', (note ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length > EventCheck.MaxNote)
+            text = text[..EventCheck.MaxNote];
+        var label = row.CompanyCheck?.Question ?? $"check {row.CompanyCheckId}";
+
+        switch (mark)
+        {
+            case "done":
+                row.Office = EventCheckOffice.Done;
+                break;
+            case "notneeded":
+                if (text.Length == 0)
+                    return "Type why it is not needed.";
+                row.Office = EventCheckOffice.NotNeeded;
+                break;
+            case "undo":
+                row.Office = EventCheckOffice.None;
+                text = "";
+                break;
+            default:
+                return "Pick Mark done or Not needed.";
+        }
+        row.OfficeNote = text.Length == 0 ? null : text;
+        row.OfficeByUserId = row.Office == EventCheckOffice.None ? null : userId;
+        row.OfficeAt = row.Office == EventCheckOffice.None ? null : DateTime.UtcNow;
+
+        var what = row.Office switch
+        {
+            EventCheckOffice.Done => "marked done",
+            EventCheckOffice.NotNeeded => $"marked not needed ({text})",
+            _ => "mark taken off",
+        };
+        Lock(e, userId, userName, $"Check \"{label}\" {what}.");
+        await SaveAsync(ct, e.Id);
         return null;
     }
 
@@ -290,9 +341,12 @@ public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
         return true;
     }
 
-    private async Task SaveAsync(CancellationToken ct)
+    private async Task SaveAsync(CancellationToken ct, long? recheck = null)
     {
         await db.SaveChangesAsync(ct);
+        // Part 9a: the event's checks are worked out again at once (a type change brings other checks; a mark changes the count).
+        if (recheck is long id)
+            await checker.CheckAsync(new[] { id }, ct);
         state.Wake();
     }
 

@@ -851,6 +851,9 @@ public class TimelineBuilder(AppDbContext db, EventMatcher matcher, AiQueueState
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.Status, MediaStatus.Matched)
                 .SetProperty(m => m.TimelineAt, (DateTime?)item.At), ct);
+        // Part 9a: the item may have been analysed again: its (locked) event's checks are worked out again.
+        await db.Events.Where(e => e.Media.Any(l => l.MediaId == item.MediaId))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.ChecksAt, (DateTime?)null), ct);
     }
 
     // ---- GPS log ----

@@ -413,6 +413,17 @@ public static class MediaEndpoints
             logs.CreateLogger("Media").LogWarning(ex, "Could not write the details file for media {Id}.", m.Id);
         }
 
+        // Part 9a: a video can meet a "must have a video" check of the truck's events around that time (videos are not on
+        // the timeline yet): those events are checked again by the timeline worker.
+        if (kind == MediaKind.Video && m.VehicleId is int videoVehicle)
+        {
+            var near = m.CapturedAt + TimeSpan.FromMinutes(15);
+            var back = m.CapturedAt - TimeSpan.FromHours(48);
+            await db.Events.Where(e => e.VehicleId == videoVehicle && e.FirstAt <= near && e.LastAt >= back)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.ChecksAt, (DateTime?)null));
+            timeline.Wake();
+        }
+
         // Part 7a3: a new photo wakes the AI worker (it queues the photo itself when the AI is on).
         if (kind == MediaKind.Photo)
             aiQueue.Wake();

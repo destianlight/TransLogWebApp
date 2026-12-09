@@ -71,6 +71,11 @@ public sealed class TimelineWorker(IServiceScopeFactory scopes, TimelineState st
                 state.LastError = builder.LastError;
                 state.Waiting = builder.Waiting;
                 more = done >= TimelineBuilder.PerLook;
+
+                // Part 9a: company checks on the events that changed.
+                var checker = scope.ServiceProvider.GetRequiredService<EventChecker>();
+                if (await checker.RunAsync(stop) >= EventChecker.PerLook)
+                    more = true;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {

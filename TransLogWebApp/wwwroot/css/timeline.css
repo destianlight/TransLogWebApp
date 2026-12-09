@@ -39,3 +39,11 @@
 /* Leaflet popups are always white, also in the dark driver theme. */
 .tl-mappop, .leaflet-popup-content .tl-mappop { color: #212529; }
 .tl-mappop .text-body-secondary { color: #6c757d !important; }
+
+/* Part 9a: the company checks on an event. */
+.tl-evchecks > summary { cursor: pointer; }
+.tl-evchecks ul { border-top: 1px solid var(--bs-border-color); padding-top: .35rem; }
+.tl-evcheck { display: flex; gap: .5rem; align-items: baseline; padding: .15rem 0; }
+.tl-evcheck .bi { flex: 0 0 auto; }
+.tl-evcheck-note { padding: 0 0 .25rem 1.5rem; font-size: .8rem; }
+.tl-evcheck-note > details > summary { cursor: pointer; width: fit-content; }

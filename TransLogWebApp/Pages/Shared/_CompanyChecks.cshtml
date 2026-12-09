@@ -1,16 +1,30 @@
-@* Part 7a2: the company's yes/no photo checks. Used by /company/checks and /sysadmin/companies/{id}/checks. *@
+@* Part 7a2: the company's checks. Used by /company/checks and /sysadmin/companies/{id}/checks.
+   Part 9a: besides photo questions, event checks ("the event must have …"), shown grouped per event type and document type. *@
 @model TransLogWebApp.Ai.CompanyChecks.View
+@using TransLogWebApp.Ai
 @using TransLogWebApp.Data
 @{
     var groups = Model.Targets.GroupBy(t => t.Group).ToList();
 
-    // One check: question, what it is for, on/off and Save, all in one form.
-    Func<TransLogWebApp.Ai.CompanyChecks.Row, object> CheckRow = @<div class="tl-card py-2">
-        <form method="post" asp-page-handler="Save" asp-route-id="@Model.RouteId">
-            <input type="hidden" name="checkId" value="@item.Check.Id" />
-            <textarea class="form-control form-control-sm mb-2" name="question" rows="2" maxlength="@CompanyCheck.MaxQuestion" aria-label="Question">@item.Check.Question</textarea>
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-                <select name="target" class="form-select form-select-sm w-auto flex-grow-1" aria-label="What the check is for">
+    // The fields of one check (add and save use the same ones). "p" keeps the ids apart.
+    Func<(string P, CompanyCheck? C, string? TargetValue, string? TargetLabel, bool TargetOff), object> Fields = @<div class="tl-checkfields">
+        <div class="row g-2 mb-2">
+            <div class="col-12 col-md-6">
+                <label class="form-label small mb-1" for="kind-@item.P">Kind</label>
+                <select class="form-select form-select-sm" id="kind-@item.P" name="kind" data-tl-kind>
+                    @foreach (var k in CompanyChecks.Kinds)
+                    {
+                        <option value="@((int)k.Kind)" selected="@((int)k.Kind == (int)(item.C?.Kind ?? CheckKind.PhotoQuestion))">@k.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label small mb-1" for="target-@item.P">For</label>
+                <select class="form-select form-select-sm" id="target-@item.P" name="target">
+                    @if (item.C is null)
+                    {
+                        <option value="">Which event or document?</option>
+                    }
                     @if (item.TargetOff)
                     {
                         <option value="@item.TargetValue" selected>@item.TargetLabel (switched off by TransLog)</option>
@@ -25,22 +39,81 @@
                         </optgroup>
                     }
                 </select>
-                <div class="form-check mb-0">
-                    <input type="checkbox" class="form-check-input" name="active" value="true" id="check-active-@item.Check.Id" checked="@item.Check.IsActive" />
-                    <label class="form-check-label small" for="check-active-@item.Check.Id">Ask it</label>
-                </div>
-                <span class="small text-body-secondary">#@item.Check.Id</span>
-                <button type="submit" class="btn btn-sm btn-outline-secondary px-3">Save</button>
             </div>
-        </form>
+            <div class="col-12 col-md-6" data-tl-kinds="1">
+                <label class="form-label small mb-1" for="needdoc-@item.P">Document it must have</label>
+                <select class="form-select form-select-sm" id="needdoc-@item.P" name="needDoc">
+                    @foreach (var d in Model.DocTypes)
+                    {
+                        <option value="@d.Id" selected="@(d.Id == item.C?.NeedDocumentTypeId)">@d.Name</option>
+                    }
+                    @if (item.C?.NeedDocumentType is { IsActive: false } off)
+                    {
+                        <option value="@off.Id" selected>@off.Name (switched off by TransLog)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-6" data-tl-kinds="2">
+                <label class="form-label small mb-1" for="needreading-@item.P">Reading it must have</label>
+                <select class="form-select form-select-sm" id="needreading-@item.P" name="needReading">
+                    @foreach (var r in CompanyCheck.ReadingTypes)
+                    {
+                        <option value="@r" selected="@(r == item.C?.NeedReadingType)">@CompanyChecks.ReadingLabel(r)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-6" data-tl-kinds="3">
+                <label class="form-label small mb-1" for="needmedia-@item.P">It must have</label>
+                <select class="form-select form-select-sm" id="needmedia-@item.P" name="needMedia">
+                    <option value="Photo" selected="@(item.C?.NeedMediaKind != MediaKind.Video)">A photo</option>
+                    <option value="Video" selected="@(item.C?.NeedMediaKind == MediaKind.Video)">A video</option>
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label small mb-1" for="question-@item.P">
+                    <span data-tl-kinds="0">Question</span><span data-tl-kinds="1 2 3">Label on the event <span class="text-body-secondary">(optional)</span></span>
+                </label>
+                <textarea class="form-control form-control-sm" id="question-@item.P" name="question" rows="2" maxlength="@CompanyCheck.MaxQuestion"
+                          placeholder="e.g. Is an open diesel tank or filler neck visible?">@(item.C?.Question)</textarea>
+            </div>
+        </div>
+    </div>;
+
+    // One saved check: its fields, on/off and Save, in one form (open it to change).
+    Func<CompanyChecks.Row, object> CheckRow = @<div class="tl-card py-2">
+        <details>
+            <summary class="d-flex flex-wrap gap-2 align-items-baseline">
+                <span class="flex-grow-1">@item.Check.Question</span>
+                <span class="small text-body-secondary">@item.What · #@item.Check.Id</span>
+            </summary>
+            <form method="post" asp-page-handler="Save" asp-route-id="@Model.RouteId" class="mt-2" data-tl-checkform>
+                <input type="hidden" name="checkId" value="@item.Check.Id" />
+                @Fields(($"c{item.Check.Id}", item.Check, item.TargetValue, item.TargetLabel, item.TargetOff))
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <div class="form-check mb-0">
+                        <input type="checkbox" class="form-check-input" name="active" value="true" id="check-active-@item.Check.Id" checked="@item.Check.IsActive" />
+                        <label class="form-check-label small" for="check-active-@item.Check.Id">On</label>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary px-3 ms-auto">Save</button>
+                </div>
+            </form>
+        </details>
     </div>;
 }
 
+<p class="text-body-secondary small mb-2">
+    Two kinds of checks, both shown as a checklist on each event in the timeline:
+</p>
+<ul class="text-body-secondary small mb-4">
+    <li><strong>Event checks:</strong> what an event type must have, for example a Refuel must have a Fuel Slip and an
+        odometer reading, or a Vehicle Change a video. Worked out from the event's photos; no AI question.</li>
+    <li><strong>Photo questions:</strong> yes/no questions the AI answers on the photos, for example "Is an open diesel
+        tank or filler neck visible?". On an event type they are met when any photo of the event says yes; on a document
+        type they show on whichever event the document lands in. At most @CompanyCheck.MaxActive active photo questions.</li>
+</ul>
 <p class="text-body-secondary small mb-4">
-    Yes/no questions the AI answers on every photo, for example "Is an open diesel tank or filler neck visible?" on a
-    Fuel Slip, or "Is the load strapped and covered?" on a Load. Each check is for one document type or one event type;
-    the AI only answers the ones that fit the photo (yes, no or not clear). A "no" or a missing answer is flagged for
-    the office later. Nothing is deleted: switch a check off to stop asking it. At most @CompanyCheck.MaxActive active checks.
+    While an event is still open a check not met yet shows as waiting; once it is over it shows as missing. Nothing is
+    deleted: switch a check off to stop it. Changes apply to the events of the last 30 days.
 </p>
 
 @if (TempData["Message"] is string message)
@@ -52,36 +125,24 @@
     <div class="alert alert-warning">@error</div>
 }
 
-<form method="post" asp-page-handler="Add" asp-route-id="@Model.RouteId" class="tl-card mb-4">
-    <label class="form-label fw-semibold" for="newQuestion">New check</label>
-    <textarea class="form-control mb-2" id="newQuestion" name="question" rows="2" maxlength="@CompanyCheck.MaxQuestion" placeholder="e.g. Is an open diesel tank or filler neck visible?"></textarea>
-    <div class="d-flex flex-wrap gap-2">
-        <select name="target" class="form-select w-auto flex-grow-1" aria-label="What the check is for">
-            <option value="">For which document or event?</option>
-            @foreach (var g in groups)
-            {
-                <optgroup label="@g.Key">
-                    @foreach (var t in g)
-                    {
-                        <option value="@t.Value">@t.Label</option>
-                    }
-                </optgroup>
-            }
-        </select>
-        <button type="submit" class="btn btn-tl px-4">Add</button>
-    </div>
-    <div class="form-text">Ask about one thing the photo can show. At most @CompanyCheck.MaxQuestion characters.</div>
+<form method="post" asp-page-handler="Add" asp-route-id="@Model.RouteId" class="tl-card mb-4" data-tl-checkform>
+    <div class="fw-semibold mb-2">New check</div>
+    @Fields(("new", null, null, null, false))
+    <button type="submit" class="btn btn-tl px-4">Add</button>
 </form>
 
-<h2 class="h5 mb-2">Asked <span class="text-body-secondary fw-normal">(@Model.Active.Count)</span></h2>
-@if (Model.Active.Count == 0)
+<h2 class="h5 mb-2">On <span class="text-body-secondary fw-normal">(@Model.ActiveCount)</span></h2>
+@if (Model.Sections.Count == 0)
 {
-    <div class="tl-card mb-4"><p class="mb-0">No checks yet. The AI still reads every photo; it just asks no extra questions.</p></div>
+    <div class="tl-card mb-4"><p class="mb-0">No checks yet. The AI still reads every photo; events just show no checklist.</p></div>
 }
-else
+@foreach (var s in Model.Sections)
 {
-    <div class="d-grid gap-2 mb-4">
-        @foreach (var r in Model.Active)
+    <h3 class="h6 mt-3 mb-2">
+        @s.Title <span class="small text-body-secondary fw-normal">@(s.IsEvent ? "event type" : "document type: shows on the event it is in")</span>
+    </h3>
+    <div class="d-grid gap-2 mb-2">
+        @foreach (var r in s.Rows)
         {
             @CheckRow(r)
         }
@@ -90,7 +151,7 @@ else
 
 @if (Model.Off.Count > 0)
 {
-    <h2 class="h5 mb-2">Switched off <span class="text-body-secondary fw-normal">(@Model.Off.Count)</span></h2>
+    <h2 class="h5 mt-4 mb-2">Switched off <span class="text-body-secondary fw-normal">(@Model.Off.Count)</span></h2>
     <div class="d-grid gap-2">
         @foreach (var r in Model.Off)
         {
@@ -98,3 +159,23 @@ else
         }
     </div>
 }
+
+<script>
+    // Part 9a: show only the fields of the chosen kind.
+    (function () {
+        function show(form) {
+            var kind = form.querySelector('[data-tl-kind]').value;
+            form.querySelectorAll('[data-tl-kinds]').forEach(function (el) {
+                var on = el.getAttribute('data-tl-kinds').split(' ').indexOf(kind) >= 0;
+                el.hidden = !on;
+                el.querySelectorAll('select').forEach(function (s) { s.disabled = !on; });
+            });
+            var q = form.querySelector('textarea[name=question]');
+            q.placeholder = kind === '0' ? 'e.g. Is an open diesel tank or filler neck visible?' : 'Leave empty to use what it asks for';
+        }
+        document.querySelectorAll('[data-tl-checkform]').forEach(function (form) {
+            show(form);
+            form.querySelector('[data-tl-kind]').addEventListener('change', function () { show(form); });
+        });
+    })();
+</script>

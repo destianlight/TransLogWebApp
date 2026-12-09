@@ -7,8 +7,10 @@ namespace TransLogWebApp.Timeline;
 /// Part 8c: what the batch partial (_TimelineBatch) needs. Office = the office feed (links to Media, review flags, checks);
 /// CanEdit = Owner, Admin or Manager (the Correct button). MoreUrl is the address of the next batch without the cursor.
 /// PrevDay: the South African day of the event shown just above this batch (so the day heading is not repeated).
+/// Part 9a: CheckUrl is where the checklist's "Mark done" / "Not needed" forms post (office, CanEdit only).
 /// </summary>
-public sealed record TimelineBatchView(FeedBatch Batch, bool Office, bool CanEdit, string MoreUrl, string EditUrl, DateOnly? PrevDay);
+public sealed record TimelineBatchView(FeedBatch Batch, bool Office, bool CanEdit, string MoreUrl, string EditUrl, DateOnly? PrevDay,
+    string? CheckUrl = null);
 
 /// <summary>Part 8c: what the correction panel (_TimelineEdit) needs.</summary>
 public sealed record TimelineEditView(

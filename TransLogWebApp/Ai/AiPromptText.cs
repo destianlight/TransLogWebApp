@@ -266,10 +266,10 @@ public static partial class AiPromptText
                                 (companyId is int id && set.Contains(id))).ToList();
     }
 
-    /// <summary>A company's active checks whose document type or event type is still active.</summary>
+    /// <summary>A company's active photo questions (part 9a: not the event checks) whose document type or event type is still active.</summary>
     public static Task<List<CompanyCheck>> ActiveChecksAsync(AppDbContext db, int companyId) =>
         db.CompanyChecks.AsNoTracking().Include(c => c.DocumentType).Include(c => c.EventType)
-            .Where(c => c.CompanyId == companyId && c.IsActive &&
+            .Where(c => c.CompanyId == companyId && c.IsActive && c.Kind == CheckKind.PhotoQuestion &&
                         (c.DocumentType == null || c.DocumentType.IsActive) &&
                         (c.EventType == null || c.EventType.IsActive))
             .OrderBy(c => c.Id).ToListAsync();

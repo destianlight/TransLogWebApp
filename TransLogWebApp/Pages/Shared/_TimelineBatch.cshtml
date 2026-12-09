@@ -105,6 +105,85 @@
             </div>
         }
 
+        @if (e.Checks.Count > 0)
+        {
+            // Part 9a: the company checks of this event. Unclear is amber for the office, "being checked" for the driver.
+            var total = e.Checks.Count;
+            var doneCount = e.Checks.Count(c => c.IsDone);
+            var missing = e.Checks.Count(c => !c.IsDone && c.Status == EventCheckStatus.Missing);
+            var unclear = e.Checks.Count(c => !c.IsDone && c.Status == EventCheckStatus.Unclear);
+            var problem = missing > 0 || (Model.Office && unclear > 0);
+            var chip = missing > 0 ? "text-bg-danger" : Model.Office && unclear > 0 ? "text-bg-warning"
+                : doneCount == total ? "text-bg-success" : "text-bg-secondary";
+            var checksText = "checks" + (missing > 0 ? $" · {missing} missing" : "") + (Model.Office && unclear > 0 ? $" · {unclear} unclear" : "")
+                + (e.Status == EventStatus.Open && doneCount < total && missing == 0 ? " · still open" : "");
+            <details class="tl-evchecks mt-2" open="@problem">
+                <summary class="small">
+                    <span class="badge @chip">
+                        @if (missing > 0)
+                        {
+                            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg>
+                        }
+                        @doneCount of @total
+                    </span>
+                    <span class="text-body-secondary">@checksText</span>
+                </summary>
+                <ul class="list-unstyled small mb-0 mt-1">
+                    @foreach (var c in e.Checks)
+                    {
+                        var (icon, colour, state) = c.Office switch
+                        {
+                            EventCheckOffice.Done => ("check-lg", "text-success", "marked done"),
+                            EventCheckOffice.NotNeeded => ("check-lg", "text-body-secondary", "not needed"),
+                            _ => c.Status switch
+                            {
+                                EventCheckStatus.Met => ("check-lg", "text-success", c.Detail ?? "done"),
+                                EventCheckStatus.Missing => ("x-lg", "text-danger", "missing"),
+                                EventCheckStatus.Unclear when Model.Office => ("question-circle", "text-warning", $"AI unsure{(c.Detail is null ? "" : " · " + c.Detail)}"),
+                                EventCheckStatus.Unclear => ("hourglass-split", "text-body-secondary", "being checked"),
+                                _ => ("hourglass-split", "text-body-secondary", "waiting"),
+                            },
+                        };
+                        <li class="tl-evcheck">
+                            <svg class="bi @colour" aria-hidden="true"><use href="/images/icons.svg#@icon"></use></svg>
+                            <span class="flex-grow-1 @(c.Office == EventCheckOffice.NotNeeded ? "text-decoration-line-through text-body-secondary" : "")">@c.Label</span>
+                            <span class="@colour text-end">@state</span>
+                        </li>
+                        @if (Model.Office && c.Office != EventCheckOffice.None)
+                        {
+                            <li class="tl-evcheck-note text-body-secondary">
+                                @((c.OfficeBy ?? "Office") + (c.OfficeAt is DateTime oa ? ", " + TimelineText.DayTime(oa) : "") + (c.OfficeNote is string nt ? ": " + nt : ""))
+                                @if (Model.CanEdit && Model.CheckUrl is string undoUrl)
+                                {
+                                    <form method="post" asp-antiforgery="true" action="@undoUrl" class="d-inline">
+                                        <input type="hidden" name="eventId" value="@e.Id" />
+                                        <input type="hidden" name="eventCheckId" value="@c.Id" />
+                                        <button type="submit" name="mark" value="undo" class="btn btn-link btn-sm p-0 ms-1 align-baseline">Undo</button>
+                                    </form>
+                                }
+                            </li>
+                        }
+                        else if (Model.CanEdit && Model.CheckUrl is string checkUrl && c.Status != EventCheckStatus.Met)
+                        {
+                            <li class="tl-evcheck-note">
+                                <details>
+                                    <summary class="text-body-secondary">Sort out</summary>
+                                    <form method="post" asp-antiforgery="true" action="@checkUrl" class="d-flex flex-wrap gap-2 mt-1">
+                                        <input type="hidden" name="eventId" value="@e.Id" />
+                                        <input type="hidden" name="eventCheckId" value="@c.Id" />
+                                        <input type="text" class="form-control form-control-sm flex-grow-1" style="min-width: 12rem" name="note"
+                                               maxlength="@EventCheck.MaxNote" placeholder="Note (needed for Not needed)" aria-label="Note" />
+                                        <button type="submit" name="mark" value="done" class="btn btn-sm btn-outline-success px-3">Mark done</button>
+                                        <button type="submit" name="mark" value="notneeded" class="btn btn-sm btn-outline-secondary px-3">Not needed</button>
+                                    </form>
+                                </details>
+                            </li>
+                        }
+                    }
+                </ul>
+            </details>
+        }
+
         @if (e.Items.Count > 0)
         {
             <div class="tl-evitems mt-2">

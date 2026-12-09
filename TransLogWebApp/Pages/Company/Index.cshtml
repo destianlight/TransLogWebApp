@@ -12,6 +12,11 @@
     var reviewCount = companyId is int cid
         ? await Db.Events.AsNoTracking().CountAsync(e => e.CompanyId == cid && e.Status == TransLogWebApp.Data.EventStatus.Review)
         : 0;
+    // Part 9a: events with a company check missing or unclear that the office has not sorted out.
+    var missingCount = companyId is int cid2
+        ? await Db.Events.AsNoTracking().CountAsync(e => e.CompanyId == cid2 && e.ChecksMissing > 0)
+        : 0;
+    var timelineHref = reviewCount > 0 ? "/company/timeline?review=true" : missingCount > 0 ? "/company/timeline?missing=true" : "/company/timeline";
 }
 
 <section class="tl-section">
@@ -21,13 +26,17 @@
 
         <div class="row g-3">
             <div class="col-md-4">
-                <a class="tl-card tl-card-link d-block h-100" href="@(reviewCount > 0 ? "/company/timeline?review=true" : "/company/timeline")">
+                <a class="tl-card tl-card-link d-block h-100" href="@timelineHref">
                     <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg>
                     <h2 class="h6 mt-2">
                         Timeline
                         @if (reviewCount > 0)
                         {
                             <span class="badge text-bg-warning ms-1">@reviewCount need review</span>
+                        }
+                        @if (missingCount > 0)
+                        {
+                            <span class="badge text-bg-danger ms-1">@missingCount missing checks</span>
                         }
                     </h2>
                     <p class="small text-body-secondary mb-0">What each truck did: stops, refuels, loads, with time and distance between them.</p>
@@ -62,8 +71,8 @@
                 <div class="col-md-4">
                     <a class="tl-card tl-card-link d-block h-100" href="/company/checks">
                         <svg class="tl-icon" aria-hidden="true"><use href="/images/icons.svg#list-check"></use></svg>
-                        <h2 class="h6 mt-2">Photo checks</h2>
-                        <p class="small text-body-secondary mb-0">Yes/no questions the AI answers on every photo, like "Is the open tank visible?".</p>
+                        <h2 class="h6 mt-2">Checks</h2>
+                        <p class="small text-body-secondary mb-0">What each event must have (a fuel slip, an odometer, a video) and yes/no photo questions like "Is the open tank visible?".</p>
                     </a>
                 </div>
             }

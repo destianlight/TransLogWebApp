@@ -105,6 +105,22 @@ public class DocumentTypeHistory
     public int? SavedById { get; set; }
 }
 
+/// <summary>Part 9a: what a company check asks for. Stored as a number; only add new values at the end.</summary>
+public enum CheckKind
+{
+    /// <summary>A yes/no question the AI answers on each photo (part 7a2). For a document type or an event type.</summary>
+    PhotoQuestion = 0,
+
+    /// <summary>The event must hold a document of <see cref="CompanyCheck.NeedDocumentTypeId"/>. Event types only.</summary>
+    HasDocument = 1,
+
+    /// <summary>The event must hold a reading of <see cref="CompanyCheck.NeedReadingType"/> (odometer …). Event types only.</summary>
+    HasReading = 2,
+
+    /// <summary>The event must have a photo or a video (<see cref="CompanyCheck.NeedMediaKind"/>). Event types only.</summary>
+    HasMedia = 3,
+}
+
 /// <summary>
 /// Part 7a2: a company's yes/no photo check, asked to the AI on every photo, e.g. "Is an open diesel tank or filler
 /// neck visible?" for Fuel Slip. Linked to ONE document type OR ONE event type. Managed by the company (Owner, Admin,
@@ -115,8 +131,17 @@ public class CompanyCheck
 {
     public const int MaxQuestion = 200;
 
-    /// <summary>Active checks per company; all of them go into every photo call, so the list is kept short.</summary>
+    /// <summary>Active photo questions per company; all of them go into every photo call, so the list is kept short.</summary>
     public const int MaxActive = 40;
+
+    /// <summary>Part 9a: active event checks (document, reading, photo or video) per company. Code works these out, not the AI.</summary>
+    public const int MaxActiveEvent = 100;
+
+    /// <summary>Part 9a: reading types an event check can ask for (as the AI writes them in the Reading table).</summary>
+    public static readonly string[] ReadingTypes = ["odometer", "trip", "enginehours", "hubometer", "fuelgauge"];
+
+    /// <summary>Part 9a: what the check asks for. Photo questions go to the AI; the other kinds are worked out from the event.</summary>
+    public CheckKind Kind { get; set; }
 
     public int Id { get; set; }
 
@@ -124,9 +149,21 @@ public class CompanyCheck
 
     public Company? Company { get; set; }
 
-    /// <summary>A question the AI can answer yes or no from a photo.</summary>
+    /// <summary>A question the AI can answer yes or no from a photo. Part 9a: for the other kinds, the label shown on the event.</summary>
     [MaxLength(MaxQuestion)]
     public string Question { get; set; } = "";
+
+    /// <summary>Part 9a, HasDocument: the document type the event must hold.</summary>
+    public int? NeedDocumentTypeId { get; set; }
+
+    public DocumentType? NeedDocumentType { get; set; }
+
+    /// <summary>Part 9a, HasReading: one of <see cref="ReadingTypes"/>.</summary>
+    [MaxLength(30)]
+    public string? NeedReadingType { get; set; }
+
+    /// <summary>Part 9a, HasMedia: Photo or Video.</summary>
+    public MediaKind? NeedMediaKind { get; set; }
 
     /// <summary>Set when the check is for a document type (the other one is empty).</summary>
     public int? DocumentTypeId { get; set; }

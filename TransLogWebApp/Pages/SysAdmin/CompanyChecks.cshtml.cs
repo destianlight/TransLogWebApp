@@ -24,21 +24,21 @@ public class CompanyChecksModel(AppDbContext db, CompanyChecks checks) : PageMod
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAddAsync(int id, string? question, string? target)
+    public async Task<IActionResult> OnPostAddAsync(int id, CheckForm form)
     {
         if (!await db.Companies.AnyAsync(c => c.Id == id))
             return NotFound();
-        var error = await checks.AddAsync(id, question, target, User.GetUserId());
+        var error = await checks.AddAsync(id, form, User.GetUserId());
         TempData[error is null ? "Message" : "Error"] = error ?? "Check added.";
         return RedirectToPage(new { id });
     }
 
-    public async Task<IActionResult> OnPostSaveAsync(int id, int checkId, string? question, string? target, bool active)
+    public async Task<IActionResult> OnPostSaveAsync(int id, int checkId, CheckForm form)
     {
         if (!await db.Companies.AnyAsync(c => c.Id == id))
             return NotFound();
-        var error = await checks.SaveAsync(id, checkId, question, target, active, User.GetUserId());
-        TempData[error is null ? "Message" : "Error"] = error ?? (active ? "Check saved." : "Check switched off.");
+        var error = await checks.SaveAsync(id, checkId, form, User.GetUserId());
+        TempData[error is null ? "Message" : "Error"] = error ?? (form.Active ? "Check saved." : "Check switched off.");
         return RedirectToPage(new { id });
     }
 }

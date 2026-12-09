@@ -207,7 +207,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         if (root["checks"] is JsonArray checkList && checkList.Count > 0)
         {
             var questions = await db.CompanyChecks.AsNoTracking()
-                .Where(c => c.CompanyId == m.CompanyId)
+                .Where(c => c.CompanyId == m.CompanyId && c.Kind == CheckKind.PhotoQuestion)
                 .ToDictionaryAsync(c => c.Id, c => c.Question, ct);
             var seen = new HashSet<int>();
             foreach (var c in checkList.OfType<JsonObject>())

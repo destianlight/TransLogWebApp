@@ -22,6 +22,15 @@ public sealed record FeedItem(
 /// <summary>Part 8c: a document on an event card: its type, its fields (by the type's definition) and its lines.</summary>
 public sealed record FeedDocument(string TypeName, bool NeedsReview, List<(string Name, string Value)> Fields, List<DocumentLine> Lines);
 
+/// <summary>Part 9a: one company check on an event card.</summary>
+public sealed record FeedCheck(
+    long Id, string Label, CheckKind Kind, EventCheckStatus Status, string? Detail, EventCheckOffice Office, string? OfficeNote,
+    string? OfficeBy, DateTime? OfficeAt)
+{
+    /// <summary>Counts as done: met by a photo, or marked done or not needed by the office.</summary>
+    public bool IsDone => Status == EventCheckStatus.Met || Office != EventCheckOffice.None;
+}
+
 /// <summary>Part 8c: one event card.</summary>
 public sealed record FeedEvent(
     long Id, int VehicleId, string Vehicle, int DriverId, string Driver, int EventTypeId, string Type, string Group,
@@ -39,6 +48,9 @@ public sealed record FeedEvent(
     public decimal? OdoMin { get; init; }
 
     public decimal? OdoMax { get; init; }
+
+    /// <summary>Part 9a: the company checks on this event (the checklist).</summary>
+    public List<FeedCheck> Checks { get; init; } = [];
 }
 
 /// <summary>Part 8c: the card between two events of the same vehicle: time, distance and average speed.</summary>
@@ -53,7 +65,7 @@ public sealed record FeedBatch(List<FeedEvent> Events, List<FeedGap?> Gaps, stri
 
 /// <summary>Part 8c: what to show.</summary>
 public sealed record FeedQuery(int CompanyId, int? VehicleId, int? DriverId, bool ReviewOnly, string? Cursor, DateOnly? Day,
-    bool ForDriver = false);
+    bool ForDriver = false, bool MissingOnly = false);
 
 /// <summary>
 /// Part 8c: loads the timeline feed, newest event first, in batches of <see cref="BatchSize"/>. The batch fetches one event
@@ -82,6 +94,8 @@ public class TimelineFeed(AppDbContext db)
             events = events.Where(e => e.DriverId == driverId);
         if (q.ReviewOnly)
             events = events.Where(e => e.Status == EventStatus.Review);
+        if (q.MissingOnly)
+            events = events.Where(e => e.ChecksMissing > 0);
 
         if (ParseCursor(q.Cursor) is { } cursor)
         {
@@ -166,6 +180,32 @@ public class TimelineFeed(AppDbContext db)
                 .OrderBy(c => c.Id)
                 .ToListAsync(ct);
 
+        // Part 9a: the checklist of every event shown.
+        var eventIds = rows.Select(r => r.Id).ToList();
+        var eventChecks = await db.EventChecks.AsNoTracking()
+                .Where(c => eventIds.Contains(c.EventId))
+                .Select(c => new
+                {
+                    c.Id,
+                    c.EventId,
+                    c.CompanyCheck!.Question,
+                    c.CompanyCheck!.Kind,
+                    c.CompanyCheckId,
+                    c.Status,
+                    c.Detail,
+                    c.Office,
+                    c.OfficeNote,
+                    OfficeBy = db.Users.Where(u => u.Id == c.OfficeByUserId).Select(u => u.FullName).FirstOrDefault(),
+                    c.OfficeAt,
+                })
+                .ToListAsync(ct);
+        var checksByEvent = eventChecks.GroupBy(c => c.EventId).ToDictionary(g => g.Key, g => g
+            // Event checks first, then photo questions; in the order they were made.
+            .OrderBy(c => c.Kind == CheckKind.PhotoQuestion ? 1 : 0).ThenBy(c => c.CompanyCheckId)
+            .Select(c => new FeedCheck(c.Id, c.Question, c.Kind, c.Status, c.Detail, c.Office,
+                forDriver ? null : c.OfficeNote, forDriver ? null : c.OfficeBy, c.OfficeAt))
+            .ToList());
+
         var typeIds = docs.Where(d => d.DocumentTypeId != null).Select(d => d.DocumentTypeId!.Value).Distinct().ToList();
         var docTypes = await db.DocumentTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
         var definitions = docTypes.ToDictionary(kv => kv.Key, kv => DocTypeDefinitions.Parse(kv.Value.Definition, out _));
@@ -232,11 +272,12 @@ public class TimelineFeed(AppDbContext db)
             {
                 OdoMin = odoMin,
                 OdoMax = odoMax,
+                Checks = checksByEvent.GetValueOrDefault(r.Id) ?? new List<FeedCheck>(),
             });
         }
 
         // Cards between events: only when one vehicle or one driver is shown (a mixed feed jumps between trucks).
-        var showGaps = (q.VehicleId is not null || q.DriverId is not null) && !q.ReviewOnly;
+        var showGaps = (q.VehicleId is not null || q.DriverId is not null) && !q.ReviewOnly && !q.MissingOnly;
         var gaps = new List<FeedGap?>();
         for (var i = 0; i < Math.Min(list.Count, BatchSize); i++)
         {
