@@ -28,10 +28,12 @@
     var watchId = null;
 
     // Part 8d: the latest raw position (any accuracy) and those waiting for the next one, for the Stop / On my way swipe.
-    var latest = null, waiters = [];
+    // Part 8e: and those that follow every position (the slide bar checks whether the truck left a Stop).
+    var latest = null, waiters = [], watchers = [];
     function raw(p) {
         latest = p;
         waiters.splice(0).forEach(function (f) { f(p); });
+        watchers.forEach(function (f) { try { f(p); } catch (e) { } });
         onFix(p);
     }
     window.TLGPS = {
@@ -41,6 +43,8 @@
             var a = latest.coords.accuracy;
             return a != null && a > WORST_ACCURACY ? null : latest;
         },
+        // Part 8e: fn(position) for every position from now on (any accuracy; the caller filters).
+        watch: function (fn) { watchers.push(fn); if (latest) { try { fn(latest); } catch (e) { } } },
         // The next position, or null after ms.
         next: function (ms) {
             return new Promise(function (resolve) {

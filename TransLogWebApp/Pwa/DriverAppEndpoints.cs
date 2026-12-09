@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Data;
 using TransLogWebApp.Security;
 using TransLogWebApp.Storage;
+using TransLogWebApp.Timeline;
 
 namespace TransLogWebApp.Pwa;
 
@@ -60,8 +61,30 @@ public static class DriverAppEndpoints
                 .Where(m => m.DriverId == userId && m.Kind == MediaKind.Marker && m.CapturedAt >= since &&
                             (m.MarkerType == MarkerType.Stop || m.MarkerType == MarkerType.OnMyWay))
                 .OrderByDescending(m => m.CapturedAt)
-                .Select(m => new { m.MarkerType, m.CapturedAt })
+                .Select(m => new { m.MarkerType, m.CapturedAt, m.CapturedLat, m.CapturedLng, m.GpsAccuracy })
                 .FirstOrDefaultAsync();
+
+            // Part 8e: how far the truck must move from a Stop before the bar shows Stop again: the global distance
+            // cut-off, or the Stop event type's own distance when that is wider (the same rule as the timeline).
+            var moveMetres = await SwipeState.MoveMetresAsync(db);
+            double? stopLat = null, stopLng = null;
+            DateTime? movedAt = null;
+            if (swipe?.MarkerType == MarkerType.Stop)
+            {
+                var stopAt = DateTime.SpecifyKind(swipe.CapturedAt, DateTimeKind.Utc);
+                var fixes = await db.GpsFixes.AsNoTracking()
+                    .Where(f => f.DriverId == userId && f.RecordedAt >= stopAt &&
+                                (f.Accuracy == null || f.Accuracy <= SwipeState.WorstAccuracyMetres))
+                    .OrderBy(f => f.RecordedAt)
+                    .Select(f => new SwipeState.Fix(f.Lat, f.Lng, f.RecordedAt))
+                    .ToListAsync();
+                if (swipe.CapturedLat is double la && swipe.CapturedLng is double ln && (swipe.GpsAccuracy ?? 0) <= SwipeState.StopWorstAccuracyMetres)
+                { stopLat = la; stopLng = ln; }
+                else if (fixes.FirstOrDefault(f => (f.At - stopAt) <= SwipeState.StopFixWait) is { } first)
+                { stopLat = first.Lat; stopLng = first.Lng; }
+                if (stopLat is double sLat && stopLng is double sLng)
+                    movedAt = SwipeState.MovedAt(sLat, sLng, moveMetres, fixes);
+            }
 
             return Results.Json(new
             {
@@ -78,7 +101,11 @@ public static class DriverAppEndpoints
                 {
                     type = swipe.MarkerType == MarkerType.Stop ? "stop" : "onmyway",
                     at = DateTime.SpecifyKind(swipe.CapturedAt, DateTimeKind.Utc),
+                    lat = stopLat,
+                    lng = stopLng,
+                    movedAt = movedAt is null ? (DateTime?)null : DateTime.SpecifyKind(movedAt.Value, DateTimeKind.Utc),
                 },
+                moveMetres,
             });
         }).RequireAuthorization(Policies.DriverMember);
     }
