@@ -1831,6 +1831,10 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<DateTime?>("ExifTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("FileHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("FilePath")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -1875,6 +1879,10 @@ namespace TransLogWebApp.Data.Migrations
                     b.Property<int>("Source")
                         .HasColumnType("int");
 
+                    b.Property<string>("SourceHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -1906,6 +1914,10 @@ namespace TransLogWebApp.Data.Migrations
                     b.HasIndex("QuickPickId");
 
                     b.HasIndex("CompanyId", "CapturedAt");
+
+                    b.HasIndex("CompanyId", "FileHash");
+
+                    b.HasIndex("CompanyId", "SourceHash");
 
                     b.HasIndex("DriverId", "ClientId")
                         .IsUnique();
