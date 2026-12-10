@@ -453,14 +453,17 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
                 .ExecuteDeleteAsync(ct);
 
             // Documents that were flagged as a duplicate of this one are no longer one.
+            // The reason ends with "." (older) or " (why)." (part 10d).
             var reason = $"Possible duplicate of document {d.Id}.";
+            var reasonStart = $"Possible duplicate of document {d.Id} (";
             var others = await db.Documents
-                .Where(x => x.CompanyId == companyId && x.ReviewReasons != null && x.ReviewReasons.Contains(reason))
+                .Where(x => x.CompanyId == companyId && x.ReviewReasons != null &&
+                            (x.ReviewReasons.Contains(reason) || x.ReviewReasons.Contains(reasonStart)))
                 .ToListAsync(ct);
             foreach (var other in others)
             {
                 var left = other.ReviewReasons!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Where(r => r != reason).ToList();
+                    .Where(r => r != reason && !r.StartsWith(reasonStart, StringComparison.Ordinal)).ToList();
                 other.NeedsReview = left.Count > 0;
                 other.ReviewReasons = left.Count == 0 ? null : string.Join("\n", left);
             }
@@ -603,8 +606,8 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
                 foreach (var l in d.Lines.Where(l => l.Category is not null && !def.LineCategories.Contains(l.Category, StringComparer.OrdinalIgnoreCase)))
                     reasons.Add($"Line {l.LineNo}: category {l.Category} is not in the list.");
             }
-            if (type is not null && await PhotoJob.DuplicateOfAsync(db, d, type, def, ct) is long dup)
-                reasons.Add($"Possible duplicate of document {dup}.");
+            if (type is not null && await DuplicateCheck.FindAsync(db, d, type, def, ct) is { } dup)
+                reasons.Add(dup.Reason);
         }
 
         // Values the AI could not read are no longer "unread" once the office filled them in.

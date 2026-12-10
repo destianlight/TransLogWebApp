@@ -96,6 +96,12 @@ public class Media
 
     public int? Height { get; set; }
 
+    /// <summary>Part 10d: SHA-256 (hex) of the photo as the server got it. The same picture is not accepted twice.</summary>
+    public string? FileHash { get; set; }
+
+    /// <summary>Part 10d: SHA-256 (hex) of the file the driver picked (gallery or phone camera), before the phone made it smaller.</summary>
+    public string? SourceHash { get; set; }
+
     /// <summary>UTC. When the driver took or picked it, by the phone's clock.</summary>
     public DateTime CapturedAt { get; set; }
 

@@ -183,6 +183,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             m.HasIndex(x => new { x.DriverId, x.ClientId }).IsUnique();
             m.HasIndex(x => new { x.CompanyId, x.CapturedAt });
             m.HasIndex(x => new { x.VehicleId, x.CapturedAt });
+            // Part 10d: to find a picture the company already has (not unique: older doubles stay).
+            m.HasIndex(x => new { x.CompanyId, x.FileHash });
+            m.HasIndex(x => new { x.CompanyId, x.SourceHash });
+            m.Property(x => x.FileHash).HasMaxLength(64);
+            m.Property(x => x.SourceHash).HasMaxLength(64);
             m.Property(x => x.FilePath).HasMaxLength(200);
             m.Property(x => x.ThumbPath).HasMaxLength(200);
             m.Property(x => x.ContentType).HasMaxLength(50);

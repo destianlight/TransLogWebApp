@@ -463,6 +463,30 @@
         }
     });
 
+    // Part 10d: SHA-256 of a file as hex, or null when the phone cannot make one (the server checks too).
+    async function fileHash(file) {
+        try {
+            var d = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+            return Array.prototype.map.call(new Uint8Array(d), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Part 10d: the same file still waiting on this phone (once sent, the server answers).
+    async function sentBefore(hash) {
+        try {
+            var key = await TLQ.keyForNewItem();
+            var list = await TLQ.all();
+            return list.find(function (r) {
+                // A sent item may since have been deleted by the office: then the server decides, not the phone.
+                return r.sourceHash === hash && r.state === 'waiting' && (!key || !r.key || r.key === key);
+            }) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     // Phone camera and gallery: read the photo's own time and place (EXIF) on the phone, then the same review.
     async function fromFile(file, source) {
         if (!file) return;
@@ -482,8 +506,18 @@
                     };
                 }
             }
+            // Part 10d: a fingerprint of the picked file, so the same picture is not sent twice.
+            var hash = await fileHash(file);
+            var before = hash ? await sentBefore(hash) : null;
             var bmp = await decode(file);
-            openReview(await makeItem(bmp, false, source, capturedAt, gps, exif));
+            var item = await makeItem(bmp, false, source, capturedAt, gps, exif);
+            item.sourceHash = hash;
+            openReview(item);
+            if (before) {
+                $('send').disabled = true;
+                $('rvError').textContent = 'You already sent this photo (' + when(new Date(before.capturedAt)) + ').';
+                $('rvError').hidden = false;
+            }
         } catch (e) {
             if (view !== 'viewCamera') show('viewCamera');
             camMessage('That photo could not be opened. Try another one.');
@@ -586,6 +620,7 @@
             gps: item.gps,
             gpsPending: !!item.waitingGps,
             exif: item.exif,
+            sourceHash: item.sourceHash || null,
             photo: item.photo,
             thumb: item.thumb,
             savedAt: Date.now(),

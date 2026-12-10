@@ -117,7 +117,11 @@ public static class DocText
         const string start = "Possible duplicate of document ";
         foreach (var r in reasons)
         {
-            if (r.StartsWith(start, StringComparison.Ordinal) && long.TryParse(r[start.Length..].TrimEnd('.'), out var id))
+            if (!r.StartsWith(start, StringComparison.Ordinal))
+                continue;
+            // Part 10d: "… document 12 (same date and amount)."
+            var digits = new string(r[start.Length..].TakeWhile(char.IsAsciiDigit).ToArray());
+            if (long.TryParse(digits, out var id))
                 return id;
         }
         return null;

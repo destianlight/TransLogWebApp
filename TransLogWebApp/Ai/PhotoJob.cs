@@ -487,9 +487,9 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             }
         }
 
-        // Possible duplicate: another document of the company with the same values in the type's "duplicate" fields.
-        if (await DuplicateOfAsync(db, doc, type, def, ct) is long dupId)
-            reasons.Add($"Possible duplicate of document {dupId}.");
+        // Possible duplicate: an earlier document of the company that looks like the same slip (part 10d).
+        if (await TransLogWebApp.Documents.DuplicateCheck.FindAsync(db, doc, type, def, ct) is { } dup)
+            reasons.Add(dup.Reason);
 
         var extra = new JsonObject();
         if (src["extra"] is JsonObject x && x.Count > 0)
@@ -504,41 +504,6 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
         doc.NeedsReview = reasons.Count > 0;
         doc.ReviewReasons = reasons.Count == 0 ? null : DocumentSlots.Cut(string.Join("\n", reasons), 1000);
         return doc;
-    }
-
-    /// <summary>The id of an earlier document that matches on all the type's "duplicate" fields, or null.</summary>
-    /// <remarks>Part 10b: also used by the office editor after a save.</remarks>
-    public static async Task<long?> DuplicateOfAsync(AppDbContext db, Document doc, DocumentType type, DocTypeDefinition def, CancellationToken ct)
-    {
-        var names = DuplicateFields(type.Definition);
-        var slots = names
-            .Select(n => def.Fields.FirstOrDefault(f => string.Equals(f.Name, n, StringComparison.OrdinalIgnoreCase))?.Slot)
-            .Where(s => s is not null).Select(s => s!).ToList();
-        if (slots.Count == 0 || slots.Any(s => DocumentSlots.Get(doc, s) is null))
-            return null;
-
-        // Candidates: same company and type, around the same date (or recent when there is none).
-        var q = db.Documents.AsNoTracking().Where(d => d.CompanyId == doc.CompanyId && d.DocType == doc.DocType && d.MediaId != doc.MediaId && d.Id != doc.Id);
-        if (doc.DocDate is DateTime day)
-            q = q.Where(d => d.DocDate >= day.AddDays(-2) && d.DocDate <= day.AddDays(2));
-        else
-            q = q.Where(d => d.CreatedAt >= DateTime.UtcNow.AddDays(-90));
-        var candidates = await q.OrderByDescending(d => d.Id).Take(500).ToListAsync(ct);
-        return candidates.FirstOrDefault(c => slots.All(s => Equals(DocumentSlots.Get(c, s), DocumentSlots.Get(doc, s))))?.Id;
-    }
-
-    /// <summary>The "duplicate" list of a definition (field names).</summary>
-    private static List<string> DuplicateFields(string definition)
-    {
-        try
-        {
-            var node = JsonNode.Parse(definition, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-            return Strings(node?["duplicate"]);
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
     }
 
     private static List<string> Strings(JsonNode? node) =>

@@ -199,6 +199,7 @@ public static class MediaEndpoints
         }
         var isText = kind == MediaKind.Text;
         byte[]? photo = null, thumb = null, audio = null;
+        string? fileHash = null, sourceHash = null;
         (int Width, int Height)? size = null;
         (string ContentType, string Extension)? audioType = null;
         (string ContentType, string Extension)? videoType = null;
@@ -261,6 +262,20 @@ public static class MediaEndpoints
             if (JpegInfo.Read(photo) is not { } jpeg)
                 return Bad("That file is not a JPEG photo.");
             size = jpeg;
+
+            // Part 10d: the same picture is stored once per company. A retry of the same item was answered above.
+            fileHash = PhotoHash.Of(photo);
+            sourceHash = PhotoHash.Clean(form["sourceHash"]);
+            var sentAt = await db.Media.AsNoTracking()
+                .Where(x => x.CompanyId == owner.CompanyId && x.Kind == MediaKind.Photo &&
+                            (x.FileHash == fileHash || (sourceHash != null && x.SourceHash == sourceHash)))
+                .OrderBy(x => x.Id)
+                .Select(x => (DateTime?)x.UploadedAt)
+                .FirstOrDefaultAsync();
+            if (sentAt is DateTime first)
+                // The phone shows this text on the item as "Not accepted".
+                return Bad(string.Create(CultureInfo.InvariantCulture,
+                    $"This photo was already sent on {TransLogWebApp.Ai.Sast.FromUtc(first):d MMM yyyy HH:mm}."));
         }
 
         // The phone's small preview picture (photos, and part 6f1 videos).
@@ -318,6 +333,8 @@ public static class MediaEndpoints
             DurationSec = duration,
             Width = size?.Width,
             Height = size?.Height,
+            FileHash = fileHash,
+            SourceHash = sourceHash,
             CapturedAt = capturedAt,
             CapturedLat = Lat(form["lat"]),
             CapturedLng = Lng(form["lng"]),

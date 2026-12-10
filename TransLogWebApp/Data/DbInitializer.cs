@@ -34,6 +34,9 @@ public static class DbInitializer
         if (added > 0)
             logger.LogInformation("Part 10a: {Count} documents got their photo as cover.", added);
 
+        // Part 10d: fingerprints of the photos already here, so they cannot be sent again.
+        await TransLogWebApp.Capture.PhotoHash.BackfillAsync(db, sp.GetRequiredService<TransLogWebApp.Capture.MediaStorage>(), logger);
+
         var roles = sp.GetRequiredService<RoleManager<AppRole>>();
         foreach (var name in Roles.All)
         {
