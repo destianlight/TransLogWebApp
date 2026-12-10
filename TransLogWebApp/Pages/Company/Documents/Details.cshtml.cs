@@ -94,6 +94,21 @@ public class DetailsModel(DocumentLists lists, DocumentEditor editor, AppDbConte
     public Task<IActionResult> OnPostReadAgainAsync(long id, [FromForm] long stamp, [FromForm] int readTypeId, CancellationToken ct) =>
         ActAsync(id, false, (c, u, n) => editor.ReadAgainAsync(c, id, stamp, readTypeId, u, n, ct));
 
+    /// <summary>Part 10c: delete the document and its photos for good, then back to the list.</summary>
+    public async Task<IActionResult> OnPostDeleteAsync(long id, [FromForm] long stamp, CancellationToken ct)
+    {
+        if (Who() is not (int companyId, int userId, string name))
+            return NotFound();
+        if (!DocumentEditor.CanEdit(User))
+            return Forbid();
+        var result = await editor.DeleteAsync(companyId, id, stamp, userId, name, ct);
+        if (!result.Ok)
+            return Done(id, result);
+        TempData["Message"] = result.Message;
+        var filter = Filter(companyId);
+        return Redirect("/company/documents" + (filter.Any ? "?" + filter.Query() : ""));
+    }
+
     // ---- Helpers ----
 
     private (int CompanyId, int UserId, string Name)? Who() =>

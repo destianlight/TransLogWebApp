@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Ai;
+using TransLogWebApp.Capture;
 using TransLogWebApp.Data;
 using TransLogWebApp.Security;
 using TransLogWebApp.Timeline;
@@ -93,7 +94,8 @@ public sealed record DocLogView(DateTime At, string Who, DocumentLogAction Actio
 /// A verified document is locked until Reopen; a rejected one until Restore. While the AI is still to read a document
 /// again it cannot be changed. When the date or place, or the vehicle, changes, the timeline places its photos again.
 /// </summary>
-public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineState timeline, AiQueueState aiQueue)
+public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineState timeline, AiQueueState aiQueue,
+    MediaStorage storage, ILogger<DocumentEditor> log)
 {
     public const string ChangedMessage = "Someone else changed this document after you opened it. It has been reloaded: check it and try again.";
 
@@ -383,6 +385,100 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
         Log(d, userId, userName, DocumentLogAction.Restored, was is null ? null : "It was rejected: " + was, []);
         await db.SaveChangesAsync(ct);
         return new(null, "Put back. It counts again.", d.Stamp);
+    }
+
+    // ---- Delete ----
+
+    /// <summary>
+    /// Part 10c: deletes the document and its photos for good (rows, files, GPS fixes), for a duplicate. The timeline
+    /// of the vehicle is rebuilt from the photos' time. Refused while verified, while the AI is busy with it, or while a
+    /// photo is in a locked event. A photo that is also in another document stays.
+    /// </summary>
+    public async Task<DocEditResult> DeleteAsync(int companyId, long id, long stamp, int userId, string userName, CancellationToken ct)
+    {
+        var (d, error) = await LoadAsync(companyId, id, stamp, ct);
+        if (d is null)
+            return new(error);
+        if (d.Status == ExtractedStatus.Verified)
+            return new("A verified document is locked. Reopen it first.");
+
+        var all = await PhotoIdsAsync(d, ct);
+        var shared = await db.DocumentMedia.AsNoTracking()
+            .Where(l => all.Contains(l.MediaId) && l.DocumentId != d.Id).Select(l => l.MediaId)
+            .Union(db.Documents.AsNoTracking().Where(x => all.Contains(x.MediaId) && x.Id != d.Id).Select(x => x.MediaId))
+            .ToListAsync(ct);
+        var ids = all.Except(shared).ToList();
+
+        if (await db.MediaJobs.AnyAsync(j => ids.Contains(j.MediaId) && j.State == MediaJobState.Running, ct))
+            return new("The AI is busy with this document. Try again in a minute.");
+        if (await InLockedEventAsync(ids, ct))
+            return new("A photo of this document is in an event the office locked on the timeline. Unlock that event first, then delete.");
+
+        var photos = await db.Media.Where(m => m.CompanyId == companyId && ids.Contains(m.Id)).ToListAsync(ct);
+        var found = photos.Select(m => m.Id).ToList();
+
+        // Where each vehicle's timeline must be rebuilt from: worked out while the links still exist.
+        var links = await db.EventMedia.AsNoTracking()
+            .Where(l => found.Contains(l.MediaId))
+            .Select(l => new { l.MediaId, l.Event!.VehicleId, l.Event.FirstAt, l.Event.StartAt })
+            .ToListAsync(ct);
+        var rebuild = new Dictionary<int, DateTime>();
+        void From(int vehicleId, DateTime at) =>
+            rebuild[vehicleId] = rebuild.TryGetValue(vehicleId, out var had) ? Min(had, at) : at;
+        foreach (var m in photos)
+        {
+            var at = Min(m.TimelineAt ?? m.CapturedAt, m.CapturedAt);
+            foreach (var l in links.Where(x => x.MediaId == m.Id))
+            {
+                if (l.VehicleId is int eventVehicle)
+                    From(eventVehicle, Min(at, Min(l.FirstAt, l.StartAt ?? l.FirstAt)));
+            }
+            if (m.VehicleId is int own && m.Status == MediaStatus.Matched)
+                From(own, at);
+        }
+
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            // The links first (a photo in a document cannot be deleted), then the rows, then the photos' GPS fixes.
+            await db.DocumentMedia.Where(l => l.DocumentId == d.Id).ExecuteDeleteAsync(ct);
+            Log(d, userId, userName, DocumentLogAction.Deleted,
+                $"Deleted for good with {found.Count} photo{(found.Count == 1 ? "" : "s")}.", []);
+            db.DocumentLines.RemoveRange(d.Lines.ToList());
+            db.Documents.Remove(d);
+            await db.SaveChangesAsync(ct);
+            db.Media.RemoveRange(photos);
+            await db.SaveChangesAsync(ct);
+            await db.GpsFixes
+                .Where(g => g.CompanyId == companyId && g.MediaId != null && found.Contains(g.MediaId.Value))
+                .ExecuteDeleteAsync(ct);
+
+            // Documents that were flagged as a duplicate of this one are no longer one.
+            var reason = $"Possible duplicate of document {d.Id}.";
+            var others = await db.Documents
+                .Where(x => x.CompanyId == companyId && x.ReviewReasons != null && x.ReviewReasons.Contains(reason))
+                .ToListAsync(ct);
+            foreach (var other in others)
+            {
+                var left = other.ReviewReasons!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(r => r != reason).ToList();
+                other.NeedsReview = left.Count > 0;
+                other.ReviewReasons = left.Count == 0 ? null : string.Join("\n", left);
+            }
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        // Files after the rows are gone: a left-over file only wastes space.
+        foreach (var m in photos)
+            storage.DeleteAllFiles(m);
+        log.LogWarning("Document {Document} and media {Ids} deleted for good by user {User}.", id, string.Join(",", found), userId);
+
+        foreach (var (vehicleId, from) in rebuild)
+            await builder.RebuildVehicleFromAsync(vehicleId, from, $"Document {id} was deleted by the office.", ct);
+        if (rebuild.Count > 0)
+            timeline.Wake();
+
+        return new(null, $"Document {id} was deleted for good." + (rebuild.Count > 0 ? " The timeline is being rebuilt." : ""));
     }
 
     // ---- Read again ----
