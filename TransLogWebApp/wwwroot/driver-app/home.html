@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="/css/site.css?v=6f1a" />
-    <link rel="stylesheet" href="/driver-app/home.css?v=11c" />
+    <link rel="stylesheet" href="/driver-app/home.css?v=11d" />
 </head>
 <body>
     <header class="tl-header">
@@ -29,6 +29,7 @@
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><a class="dropdown-item tl-navlink py-2" href="/driver"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#house"></use></svg> Home</a></li>
+                            <li><a class="dropdown-item tl-navlink py-2" href="/driver/capture?view=list"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> My media</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/timeline"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> My timeline</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/documents"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg> My documents</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 needs-net" href="/driver/expenses"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cash-coin"></use></svg> My expenses</a></li>
@@ -71,7 +72,11 @@
         <!-- Part 6c: the four capture types. Built by app.js (they need a linked vehicle). -->
         <div id="captureGrid" class="tl-capgrid mb-3"></div>
 
-        <p class="text-secondary tl-note" id="note">Loading…</p>
+        <!-- Part 11d: My media sits right under the four capture tiles, styled like My timeline. It works offline. -->
+        <a class="tl-card tl-bigbtn tl-card-link mb-3" href="/driver/capture?view=list">
+            <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg>
+            <span>My media <span class="badge rounded-pill text-bg-warning ms-1 align-middle" id="waitingBadge" hidden></span><span class="d-block small fw-normal text-body-secondary">Your photos, videos, voice and notes</span></span>
+        </a>
 
         <!-- Part 8d: a big button like My vehicle. -->
         <a class="tl-card tl-bigbtn tl-card-link mb-3 needs-net" href="/driver/timeline">
@@ -91,21 +96,34 @@
             <span>My expenses<span class="d-block small fw-normal text-body-secondary">What your slips and receipts add up to</span></span>
         </a>
 
-        <div class="d-flex flex-wrap gap-3">
-            <a class="btn btn-outline-secondary px-4 py-2" href="/driver/capture?view=list">
-                <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> My media
-                <span class="badge rounded-pill text-bg-warning ms-1" id="waitingBadge" hidden></span>
-            </a>
-            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/photo">My photo</a>
-            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/account/password">Change password</a>
-            <a class="btn btn-outline-secondary px-4 py-2 needs-net" href="/driver/out">Log out</a>
-            <button type="button" class="btn btn-primary px-4 py-2" id="install" data-tl-install hidden>Install app</button>
-        </div>
+        <!-- Part 11d: My photo, Change password, Log out and Install app live in the menu only. -->
+        <p class="text-secondary tl-note" id="note">Loading…</p>
     </main>
+
+    <!-- Part 11d: shown when a greyed-out (needs internet) button or menu item is tapped while offline. -->
+    <div class="modal fade" id="noNetModal" tabindex="-1" aria-labelledby="noNetTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="noNetTitle">
+                        <svg class="bi me-1" aria-hidden="true"><use href="/images/icons.svg#exclamation-triangle"></use></svg> No internet
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2"><strong id="noNetWhat">This</strong> needs internet.</p>
+                    <p class="mb-0 text-secondary">You can still take photos, videos, voice and text notes. They wait on this phone and send by themselves when you have signal.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary px-4" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="/driver-app/queue.js?v=10d"></script>
-    <script src="/driver-app/app.js?v=11c"></script>
+    <script src="/driver-app/app.js?v=11d"></script>
     <script src="/driver-app/install.js?v=inst1a"></script>
     <script src="/driver-app/gps.js?v=8e"></script>
     <script src="/driver-app/swipe.js?v=8e"></script>

@@ -145,12 +145,31 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) sendWaiting(); });
     window.addEventListener('offline', function () { setOffline(true, !!load()); });
 
+    // Part 11d: a tap on a greyed-out button opens a popup that says what needs internet.
+    function showNoNet(a) {
+        var what = '';
+        var main = a.querySelector('span');
+        if (main && main.firstChild && main.firstChild.nodeType === 3) what = main.firstChild.nodeValue;
+        else what = a.textContent;
+        what = (what || '').replace(/\s+/g, ' ').trim();
+        $('noNetWhat').textContent = what || 'This';
+        var m = $('noNetModal');
+        if (window.bootstrap && bootstrap.Modal) {
+            // Close the menu first if the tap came from it.
+            var dd = a.closest('.dropdown-menu');
+            if (dd) { var t = dd.parentNode.querySelector('[data-bs-toggle="dropdown"]'); if (t) bootstrap.Dropdown.getOrCreateInstance(t).hide(); }
+            bootstrap.Modal.getOrCreateInstance(m).show();
+        } else {
+            setNote(($('noNetWhat').textContent) + ' needs internet. Try again when you have signal.');
+        }
+    }
+
     // Pages that need the server say so instead of showing a browser error.
     document.addEventListener('click', function (e) {
         var a = e.target.closest && e.target.closest('.needs-net');
         if (a && (!navigator.onLine || document.documentElement.classList.contains('tl-nonet'))) {
             e.preventDefault();
-            setNote('That needs internet. Try again when you have signal.');
+            showNoNet(a);
         }
     });
 
