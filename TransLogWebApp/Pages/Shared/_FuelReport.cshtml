@@ -1,0 +1,242 @@
+@model TransLogWebApp.Documents.FuelView
+@using TransLogWebApp.Documents
+@{
+    var f = Model.Filter;
+    var r = Model.Result;
+    var showKm = f.ShowKm;
+    var (monthFrom, monthTo) = ExpenseReport.ThisMonth();
+    var lastFrom = monthFrom.AddMonths(-1);
+    var lastTo = monthFrom.AddDays(-1);
+    string Link(string query) => Model.BaseUrl + (query.Length > 0 ? "?" + query : "");
+    string Period(DateOnly from, DateOnly to) => Link((f with { From = from, To = to, Pick = null }).Query());
+    var vehicleValue = f.NoVehicle ? "none" : f.VehicleId?.ToString();
+    var csvQuery = f.Query();
+}
+@* Part 13a: the fuel report, shared by the office page and the driver's own page. *@
+
+<form method="get" class="row g-2 align-items-end mb-2">
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="from">From</label>
+        <input class="form-control" type="date" id="from" name="from" value="@(f.From?.ToString("yyyy-MM-dd"))" />
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="to">To</label>
+        <input class="form-control" type="date" id="to" name="to" value="@(f.To?.ToString("yyyy-MM-dd"))" />
+    </div>
+    @if (Model.Office)
+    {
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1" for="driverId">Driver</label>
+            <select class="form-select" id="driverId" name="driverId">
+                <option value="">All drivers</option>
+                @foreach (var o in Model.Drivers)
+                {
+                    <option value="@o.Value" selected="@(o.Value == f.DriverId?.ToString())">@o.Text</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
+        <select class="form-select" id="vehicleId" name="vehicleId">
+            <option value="">All vehicles</option>
+            <option value="none" selected="@f.NoVehicle">No vehicle</option>
+            @foreach (var o in Model.Vehicles)
+            {
+                <option value="@o.Value" selected="@(o.Value == vehicleValue)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="product">Product</label>
+        <select class="form-select" id="product" name="product">
+            <option value="">Diesel and petrol</option>
+            @foreach (var p in FuelReport.Products)
+            {
+                <option value="@p" selected="@(p == f.Product)">@p</option>
+            }
+        </select>
+    </div>
+    @if (Model.Office)
+    {
+        <div class="col-12 col-md-auto">
+            <div class="btn-group w-100" role="group" aria-label="Show totals by">
+                <input type="radio" class="btn-check" name="by" id="by-vehicle" value="" autocomplete="off" checked="@(!f.ByDriver)" />
+                <label class="btn btn-outline-secondary" for="by-vehicle">By vehicle</label>
+                <input type="radio" class="btn-check" name="by" id="by-driver" value="driver" autocomplete="off" checked="@f.ByDriver" />
+                <label class="btn btn-outline-secondary" for="by-driver">By driver</label>
+            </div>
+        </div>
+    }
+    <div class="col-12 col-md-auto d-flex gap-2 ms-auto">
+        <button type="submit" class="btn btn-tl px-4 flex-grow-1">Show</button>
+        <a class="btn btn-outline-secondary" href="@Model.BaseUrl">Reset</a>
+    </div>
+</form>
+
+<div class="d-flex flex-wrap gap-2 mb-3 small">
+    <a class="btn btn-sm btn-outline-secondary" href="@Period(monthFrom, monthTo)">This month</a>
+    <a class="btn btn-sm btn-outline-secondary" href="@Period(lastFrom, lastTo)">Last month</a>
+    <a class="btn btn-sm btn-outline-secondary" href="@Period(new DateOnly(monthTo.Year, 1, 1), monthTo)">This year</a>
+    <a class="btn btn-sm btn-outline-primary ms-auto" href="@(Model.BaseUrl + "?handler=Csv" + (csvQuery.Length > 0 ? "&" + csvQuery : ""))">
+        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#download"></use></svg> CSV@(r.PickName is string pn ? " (" + pn + ")" : "")
+    </a>
+</div>
+
+<div class="tl-card mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+        <span class="text-body-secondary small">
+            @r.Total.Fills @(r.Total.Fills == 1 ? "fill" : "fills") · @FuelReport.L1(r.Total.Litres) L · @DocumentLists.Rand(r.Total.PricePerL)/L
+            @if (showKm && r.Total.KmPerL is decimal tk)
+            {
+                <text> · <strong>@FuelReport.Two(tk) km/L</strong></text>
+            }
+        </span>
+        <span class="fs-4 fw-semibold">@DocumentLists.Rand(r.Total.Rand)</span>
+    </div>
+
+    @if (r.Rows.Count == 0)
+    {
+        <p class="text-body-secondary mb-0">No fuel slips in this period.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@(f.ByDriver ? "Driver" : "Vehicle")</th>
+                        <th class="text-end">Fills</th>
+                        <th class="text-end">Litres</th>
+                        <th class="text-end">Amount</th>
+                        <th class="text-end">R/L</th>
+                        @if (showKm)
+                        {
+                            <th class="text-end">km</th>
+                            <th class="text-end">km/L</th>
+                            <th class="text-end">R/km</th>
+                            <th class="text-end">AdBlue L</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in r.Rows)
+                    {
+                        var on = row.Key == f.Pick;
+                        <tr class="@(on ? "table-active" : "")">
+                            <td>
+                                <a href="@Link((f with { Pick = on ? null : row.Key }).Query())#picked">@row.Name</a>
+                                @if (row.Orange > 0)
+                                {
+                                    <span class="badge tl-fuel-odd ms-1" title="Fills to check">@row.Orange</span>
+                                }
+                            </td>
+                            <td class="text-end">@row.Fills</td>
+                            <td class="text-end text-nowrap">@FuelReport.L1(row.Litres)</td>
+                            <td class="text-end text-nowrap">@DocumentLists.Rand(row.Rand)</td>
+                            <td class="text-end text-nowrap">@FuelReport.Two(row.PricePerL)</td>
+                            @if (showKm)
+                            {
+                                <td class="text-end text-nowrap">@FuelReport.Km0(row.Km)</td>
+                                <td class="text-end text-nowrap fw-semibold">@FuelReport.Two(row.KmPerL)</td>
+                                <td class="text-end text-nowrap">@FuelReport.Two(row.RandPerKm)</td>
+                                <td class="text-end text-nowrap">@(row.AdBlue > 0 ? FuelReport.L1(row.AdBlue) + (row.AdBluePercent is decimal ap ? " (" + ap.ToString("0.0") + "%)" : "") : "-")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="fw-semibold">
+                        <td>Total</td>
+                        <td class="text-end">@r.Total.Fills</td>
+                        <td class="text-end text-nowrap">@FuelReport.L1(r.Total.Litres)</td>
+                        <td class="text-end text-nowrap">@DocumentLists.Rand(r.Total.Rand)</td>
+                        <td class="text-end text-nowrap">@FuelReport.Two(r.Total.PricePerL)</td>
+                        @if (showKm)
+                        {
+                            <td class="text-end text-nowrap">@FuelReport.Km0(r.Total.Km)</td>
+                            <td class="text-end text-nowrap">@FuelReport.Two(r.Total.KmPerL)</td>
+                            <td class="text-end text-nowrap">@FuelReport.Two(r.Total.RandPerKm)</td>
+                            <td class="text-end text-nowrap">@(r.Total.AdBlue > 0 ? FuelReport.L1(r.Total.AdBlue) : "-")</td>
+                        }
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <p class="small text-body-secondary mt-2 mb-0">
+            Tap a row to see its fills.
+            @if (showKm)
+            {
+                <text>km/L counts only the km between fills with an odometer; the first fill of a vehicle starts its first interval.</text>
+            }
+            else if (Model.Office)
+            {
+                <text>km/L is shown per vehicle only (clear the driver filter, and choose By vehicle).</text>
+            }
+        </p>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(f.Pick))
+{
+    <div class="tl-card mb-3" id="picked">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+            <h2 class="h5 mb-0">@(r.PickName ?? "Fills")</h2>
+            <a class="small" href="@Link(f.Query(withPick: false))">Close</a>
+        </div>
+        @if (r.Picked.Count == 0)
+        {
+            <p class="text-body-secondary mb-0">No fills.</p>
+        }
+        else
+        {
+            <div class="list-group list-group-flush">
+                @foreach (var x in r.Picked)
+                {
+                    var odd = Model.Office && x.Orange;
+                    <a class="list-group-item list-group-item-action px-2 @(odd ? "tl-fuel-odd-row" : "")" href="@(Model.DocumentsUrl)/@x.DocumentId">
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="fw-semibold">@x.At.ToString("yyyy-MM-dd HH:mm")@(x.Station is string st ? " · " + st : "")</span>
+                            <span class="text-nowrap fw-semibold">@DocumentLists.Rand(x.FuelRand)</span>
+                        </div>
+                        <div class="small d-flex flex-wrap gap-2 align-items-center">
+                            <span>@FuelReport.L1(x.Litres) L @x.Product</span>
+                            <span>@FuelReport.Two(x.PricePerL) R/L</span>
+                            @if (x.AdBlue > 0)
+                            {
+                                <span>AdBlue @FuelReport.L1(x.AdBlue) L</span>
+                            }
+                            <span>Odo @FuelReport.Km0(x.Odo)@(x.Source != OdoSource.None ? " (" + FuelReport.SourceText(x.Source) + ")" : "")</span>
+                            @if (Model.Office && x.Km is decimal km)
+                            {
+                                <span>@FuelReport.Km0(km) km</span>
+                                <span class="fw-semibold">@FuelReport.Two(x.KmPerL) km/L</span>
+                                @if (x.Normal is decimal nm)
+                                {
+                                    <span class="text-body-secondary">normal @FuelReport.Two(nm)</span>
+                                }
+                            }
+                        </div>
+                        <div class="small text-body-secondary d-flex flex-wrap gap-2 align-items-center">
+                            <span>@(x.Vehicle ?? "No vehicle")@(Model.Office ? " · " + x.Driver : "")</span>
+                            <span class="badge @DocText.StatusClass(x.Status)">@DocText.StatusText(x.Status)</span>
+                            @if (odd)
+                            {
+                                <span class="badge tl-fuel-odd">@x.FlagText</span>
+                            }
+                            @if (Model.Office && x.NeedsReview)
+                            {
+                                <span class="badge text-bg-warning">Check this</span>
+                            }
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .tl-fuel-odd { background-color: #fd7e14; color: #fff; white-space: normal; text-align: left; }
+    .tl-fuel-odd-row { border-left: 4px solid #fd7e14 !important; }
+</style>

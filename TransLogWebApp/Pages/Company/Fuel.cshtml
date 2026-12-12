@@ -1,0 +1,18 @@
+@page "/company/fuel"
+@model TransLogWebApp.Pages.Company.FuelModel
+@{
+    ViewData["Title"] = "Fuel";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 1000px">
+        <h1 class="tl-h2 mb-2">Fuel</h1>
+        <p class="text-body-secondary small mb-3">
+            From the fuel slips. Price per litre is always the fuel amount ÷ litres. km come from the odometer on the slip or a
+            dashboard photo at the same stop. Orange = check it (odometer missing or odd, or far from the vehicle's normal km/L).
+            Rejected slips never count.
+        </p>
+        <partial name="_FuelReport" model="Model.View" />
+    </div>
+</section>

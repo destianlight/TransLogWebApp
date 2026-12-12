@@ -79,6 +79,7 @@
                             <li><a class="dropdown-item tl-navlink py-2 @On("/driver/timeline")" href="/driver/timeline"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#clock-history"></use></svg> My timeline</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 @On("/driver/documents")" href="/driver/documents"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg> My documents</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 @On("/driver/expenses")" href="/driver/expenses"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cash-coin"></use></svg> My expenses</a></li>
+                            <li><a class="dropdown-item tl-navlink py-2 @On("/driver/fuel")" href="/driver/fuel"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#fuel-pump"></use></svg> My fuel</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 @On("/driver/photo")" href="/driver/photo"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-circle"></use></svg> My photo</a></li>
                             <li><a class="dropdown-item tl-navlink py-2 @On("/account")" href="/account/password"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#gear"></use></svg> Change password</a></li>
                                 <li><hr class="dropdown-divider" /></li>
@@ -152,6 +153,7 @@
                                 <li class="nav-item"><a class="nav-link tl-navlink @On("/company/media")" href="/company/media"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#images"></use></svg> Media</a></li>
                                 <li class="nav-item"><a class="nav-link tl-navlink @On("/company/documents")" href="/company/documents"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#receipt"></use></svg> Documents</a></li>
                                 <li class="nav-item"><a class="nav-link tl-navlink @On("/company/expenses")" href="/company/expenses"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#cash-coin"></use></svg> Expenses</a></li>
+                                <li class="nav-item"><a class="nav-link tl-navlink @On("/company/fuel")" href="/company/fuel"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#fuel-pump"></use></svg> Fuel</a></li>
                                 if (User.IsInRole(Roles.Owner) || User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Manager))
                                 {
                                     <li class="nav-item"><a class="nav-link tl-navlink @On("/company/drivers")" href="/company/drivers"><svg class="bi" aria-hidden="true"><use href="/images/icons.svg#person-vcard"></use></svg> Drivers</a></li>

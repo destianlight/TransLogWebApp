@@ -75,6 +75,11 @@ public static class AiPromptSeeds
                      // Part 12a: the heat map (Places).
                      (SettingKeys.PoiMinSamples, "5", SettingKeys.PoiMinSamplesDescription),
                      (SettingKeys.PoiStrongShare, "0.8", SettingKeys.PoiStrongShareDescription),
+                     // Part 13a: the fuel report.
+                     (SettingKeys.FuelNormalIntervals, "10", SettingKeys.FuelNormalIntervalsDescription),
+                     (SettingKeys.FuelNormalBandPercent, "25", SettingKeys.FuelNormalBandPercentDescription),
+                     (SettingKeys.FuelMinIntervals, "3", SettingKeys.FuelMinIntervalsDescription),
+                     (SettingKeys.FuelOdoMatchPercent, "1", SettingKeys.FuelOdoMatchPercentDescription),
                  })
         {
             if (await db.SystemSettings.AnyAsync(s => s.Key == key))

@@ -1,0 +1,13 @@
+@page "/driver/fuel"
+@model TransLogWebApp.Pages.Driver.FuelModel
+@{
+    ViewData["Title"] = "My fuel";
+    ViewData["Area"] = "driver";
+}
+
+<div class="container py-4" style="max-width: 760px">
+    <p class="mb-2"><a href="/driver">&larr; Home</a></p>
+    <h1 class="h3 mb-2">My fuel</h1>
+    <p class="text-secondary small mb-3">Your fuel slips: litres, amounts and price per litre. Rejected slips are not counted.</p>
+    <partial name="_FuelReport" model="Model.View" />
+</div>

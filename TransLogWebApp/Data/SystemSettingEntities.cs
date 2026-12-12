@@ -86,6 +86,38 @@ public static class SettingKeys
     public const string PoiStrongShareDescription =
         "Places (heat map): a Stop shows a likely type only when that type has at least this share of the place's confirmed events, from 0.5 to 1.";
 
+    /// <summary>Part 13a: a vehicle's normal km/L is the median of this many of its last good intervals.</summary>
+    public const string FuelNormalIntervals = "FuelReport.NormalIntervals";
+
+    public const int DefaultFuelNormalIntervals = 10;
+
+    public const string FuelNormalIntervalsDescription =
+        "Fuel report: a vehicle's normal km/L is the median of this many of its last good intervals (fill to fill).";
+
+    /// <summary>Part 13a: an interval more than this percentage above or below the vehicle's normal km/L is orange.</summary>
+    public const string FuelNormalBandPercent = "FuelReport.NormalBandPercent";
+
+    public const double DefaultFuelNormalBandPercent = 25;
+
+    public const string FuelNormalBandPercentDescription =
+        "Fuel report: an interval is orange when its km/L is more than this percentage above or below the vehicle's normal.";
+
+    /// <summary>Part 13a: a vehicle needs this many good intervals before its normal is used.</summary>
+    public const string FuelMinIntervals = "FuelReport.MinIntervals";
+
+    public const int DefaultFuelMinIntervals = 3;
+
+    public const string FuelMinIntervalsDescription =
+        "Fuel report: how many good intervals a vehicle needs before intervals are judged against its normal km/L.";
+
+    /// <summary>Part 13a: the slip and dashboard odometers agree when they are at most this percentage apart.</summary>
+    public const string FuelOdoMatchPercent = "FuelReport.OdoMatchPercent";
+
+    public const double DefaultFuelOdoMatchPercent = 1;
+
+    public const string FuelOdoMatchPercentDescription =
+        "Fuel report: the odometer on a slip and a dashboard reading of the same stop agree when at most this percentage apart; otherwise the dashboard wins and the fill is orange.";
+
     public const string DistanceCutoffDescription =
         "How close (in metres) GPS points must be to count as the same place. An event type can use a wider distance of its own.";
 }

@@ -200,6 +200,8 @@ builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineFeed>();
 builder.Services.AddScoped<TransLogWebApp.Documents.DocumentLists>();
 builder.Services.AddScoped<TransLogWebApp.Documents.DocumentEditor>();
 builder.Services.AddScoped<TransLogWebApp.Documents.ExpenseReport>();
+// Part 13a: the fuel report.
+builder.Services.AddScoped<TransLogWebApp.Documents.FuelReport>();
 builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineEditor>();
 builder.Services.AddScoped<TransLogWebApp.Timeline.TimelineMap>();
 
