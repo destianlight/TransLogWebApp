@@ -192,6 +192,21 @@
                                     <option value="no" selected="@(val == "no")">No</option>
                                 </select>
                             }
+                            else if (f == def.CategoryField && def.Categories.Count > 0)
+                            {
+                                @* Part 11a: the category is picked from the list (a value that is not in it is still shown, so it is not lost). *@
+                                <select class="form-select form-select-sm @(f.Required && string.IsNullOrWhiteSpace(val) ? "border-warning" : "")" id="@fid" name="input.Fields[@f.Name]">
+                                    <option value="">-</option>
+                                    @if (!string.IsNullOrWhiteSpace(val) && !def.Categories.Contains(val, StringComparer.OrdinalIgnoreCase))
+                                    {
+                                        <option value="@val" selected>@val (not in the list)</option>
+                                    }
+                                    @foreach (var c in def.Categories)
+                                    {
+                                        <option value="@c" selected="@(string.Equals(c, val, StringComparison.OrdinalIgnoreCase))">@c</option>
+                                    }
+                                </select>
+                            }
                             else if (f.Slot.StartsWith("Note", StringComparison.Ordinal))
                             {
                                 <textarea class="form-control form-control-sm" id="@fid" name="input.Fields[@f.Name]" rows="2" maxlength="1000">@val</textarea>

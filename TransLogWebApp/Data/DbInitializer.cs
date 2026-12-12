@@ -53,6 +53,9 @@ public static class DbInitializer
         // Part 7a2: the starting prompts and the 7 first-release document types.
         await TransLogWebApp.Ai.AiPromptSeeds.RunAsync(db, logger);
 
+        // Part 11a: the expense category list (and the Fuel Slip and General Receipt switched to it), then kept in memory.
+        await TransLogWebApp.Ai.ExpenseCategoryList.SeedAsync(db, logger);
+
         var users = sp.GetRequiredService<UserManager<AppUser>>();
         if ((await users.GetUsersInRoleAsync(Roles.SysAdmin)).Count > 0)
             return;

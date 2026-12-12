@@ -443,6 +443,15 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
             }
         }
 
+        // Part 11a: the category is written as it is in the list ("diesel" becomes "Diesel"); one not in the list is flagged.
+        if (def.CategoryField is { } cf && DocumentSlots.Get(doc, cf.Slot) is string category)
+        {
+            var named = ExpenseCategoryList.Canonical(category, def.Categories)!;
+            DocumentSlots.Set(doc, cf.Slot, JsonValue.Create(named));
+            if (!def.Categories.Contains(named, StringComparer.OrdinalIgnoreCase))
+                reasons.Add($"Category {named} is not in the list.");
+        }
+
         foreach (var f in def.Fields.Where(f => f.Required && !found.Contains(f.Name)))
             reasons.Add($"Needed field {f.Name} not found.");
         foreach (var flag in Strings(src["flags"]))
@@ -467,7 +476,7 @@ public class PhotoJob(AppDbContext db, PhotoAnalyser analyser, MediaStorage stor
                     Discount = Round(DocumentSlots.Decimal(l["discount"]), 2),
                     Vat = Round(DocumentSlots.Decimal(l["vat"]), 2),
                     LineTotal = Round(DocumentSlots.Decimal(l["lineTotal"]), 2),
-                    Category = DocumentSlots.Cut(DocumentSlots.Text(l["category"]), 60),
+                    Category = DocumentSlots.Cut(ExpenseCategoryList.Canonical(DocumentSlots.Text(l["category"]), def.LineCategories), 60),
                     Note = DocumentSlots.Cut(DocumentSlots.Text(l["note"]), 1000),
                 };
                 if (line.Description is null && line.Code is null && (line.Qty ?? 0) == 0 && (line.LineTotal ?? 0) == 0)

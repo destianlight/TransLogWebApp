@@ -355,10 +355,10 @@ public static class AiPromptSeeds
             { "name": "PaymentMethod", "slot": "Text5", "hint": "cash, card, fuel card or account" },
             { "name": "SlipAt", "slot": "Date1", "hint": "Date and time on the slip" }
           ],
-          "lines": { "use": true, "categories": ["Diesel", "Petrol", "AdBlue", "Other"] },
+          "lines": { "use": true, "categories": "expense" },
           "rules": [
             "Product is Diesel, Petrol or Other. No grade and no 10ppm.",
-            "Litres is diesel or petrol only, never AdBlue. AdBlue and shop items are their own lines (category AdBlue or Other, AdBlue qty in L).",
+            "Litres is diesel or petrol only, never AdBlue. AdBlue and shop items are their own lines (category AdBlue, Oil & lubricants or the closest one from the list, AdBlue qty in L).",
             "If the slip lists only one fuel line, return one line.",
             "PricePerL may be calculated as Amount divided by Litres ONLY if it is not printed; then add the flag 'PricePerL calculated, not printed'.",
             "Vat may be calculated as Amount minus (Amount divided by 1.15) ONLY if it is not printed; then add the flag 'VAT calculated, not printed'.",
@@ -384,8 +384,8 @@ public static class AiPromptSeeds
             { "name": "ReceiptAt", "slot": "Date1", "hint": "Date and time on the receipt" },
             { "name": "Description", "slot": "Note1", "hint": "What it was for, if not clear from the lines" }
           ],
-          "categories": ["Fuel", "Tyres", "Repairs & parts", "Servicing", "Oil & lubricants", "Wash", "Licences & permits", "Meals", "Accommodation", "Airtime & data", "Tolls", "Parking", "Fines", "Border & customs fees", "Cargo handling", "Other"],
-          "lines": { "use": true },
+          "categories": "expense",
+          "lines": { "use": true, "categories": "expense" },
           "checks": ["Line totals add up to Total"],
           "duplicate": [["Supplier", "ReceiptNo", "Total"], ["Supplier", "ReceiptAt", "Total"]]
         }

@@ -206,7 +206,7 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
                 continue;
             }
             if (Parse(f.Slot, text, out var value, out var why))
-                values[f.Slot] = value;
+                values[f.Slot] = f == def!.CategoryField && value is string cat ? ExpenseCategoryList.Canonical(cat, def.Categories) : value;
             else
                 errors.Add($"{f.Name}: {why}");
         }
@@ -232,7 +232,7 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
             line.Description = Short(li.Description, 300, label + " item", errors);
             line.Code = Short(li.Code, 60, label + " code", errors);
             line.Unit = Short(li.Unit, 20, label + " unit", errors);
-            line.Category = Short(li.Category, 60, label + " category", errors);
+            line.Category = ExpenseCategoryList.Canonical(Short(li.Category, 60, label + " category", errors), def?.LineCategories ?? new List<string>());
             line.Note = Short(li.Note, 1000, label + " note", errors);
             line.Qty = Number(li.Qty, 3, label + " qty", errors);
             line.UnitPrice = Number(li.UnitPrice, 4, label + " price", errors);
@@ -594,6 +594,7 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
             .Where(r => !r.StartsWith("Needed field ", StringComparison.Ordinal) &&
                         !r.StartsWith("Possible duplicate of document ", StringComparison.Ordinal) &&
                         !(r.StartsWith("Line ", StringComparison.Ordinal) && r.Contains(": category ", StringComparison.Ordinal)) &&
+                        !(r.StartsWith("Category ", StringComparison.Ordinal) && r.EndsWith(" is not in the list.", StringComparison.Ordinal)) &&
                         !filled.Any(name => r.StartsWith(name + " could not be read", StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
@@ -601,6 +602,9 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
         {
             foreach (var f in def.Fields.Where(f => f.Required && !filled.Contains(f.Name)))
                 reasons.Add($"Needed field {f.Name} not found.");
+            if (def.CategoryField is { } cf && DocumentSlots.Get(d, cf.Slot) is string category &&
+                !def.Categories.Contains(category, StringComparer.OrdinalIgnoreCase))
+                reasons.Add($"Category {category} is not in the list.");
             if (def.LineCategories.Count > 0)
             {
                 foreach (var l in d.Lines.Where(l => l.Category is not null && !def.LineCategories.Contains(l.Category, StringComparer.OrdinalIgnoreCase)))

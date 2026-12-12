@@ -23,7 +23,15 @@ public record DocTypeDefinition(
     string? LinesNote,
     List<string> LineCategories,
     List<string> Categories,
-    string? Rules = null);
+    string? Rules = null,
+    bool ExpenseCategories = false,
+    bool ExpenseLineCategories = false)
+{
+    /// <summary>The header field that holds the category (the field named "Category"), when the type has a category list.</summary>
+    public DocField? CategoryField => Categories.Count == 0 && !ExpenseCategories
+        ? null
+        : Fields.FirstOrDefault(f => string.Equals(f.Name, "Category", StringComparison.OrdinalIgnoreCase));
+}
 
 /// <summary>
 /// Part 7a2: reads and checks a document type's json Definition. Only what the code needs is checked; any other
@@ -151,13 +159,15 @@ public static partial class DocTypeDefinitions
             var useLines = false;
             string? linesNote = null;
             var lineCategories = new List<string>();
+            var expenseLines = false;
             if (root.TryGetProperty("lines", out var linesEl))
             {
                 if (linesEl.ValueKind == JsonValueKind.Object)
                 {
                     useLines = linesEl.TryGetProperty("use", out var u) && u.ValueKind == JsonValueKind.True;
                     linesNote = Str(linesEl, "note");
-                    lineCategories = StrList(linesEl, "categories");
+                    expenseLines = IsMarker(linesEl, "categories");
+                    lineCategories = expenseLines ? ExpenseCategoryList.Names.ToList() : StrList(linesEl, "categories");
                 }
                 else if (linesEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 {
@@ -172,8 +182,20 @@ public static partial class DocTypeDefinitions
             if (errors.Count > 0)
                 return null;
 
+            // Part 11a: "categories": "expense" means the expense category list (SysAdmin > Categories), at the top and in "lines".
+            var expense = IsMarker(root, "categories");
+            if (!expense && root.TryGetProperty("categories", out var catEl) && catEl.ValueKind == JsonValueKind.String)
+                errors.Add($"\"categories\" must be a list [ ... ] or \"{ExpenseCategoryList.Marker}\" (the expense category list).");
+            if (linesEl.ValueKind == JsonValueKind.Object && !expenseLines &&
+                linesEl.TryGetProperty("categories", out var lineCatEl) && lineCatEl.ValueKind == JsonValueKind.String)
+                errors.Add($"\"lines\" \"categories\" must be a list [ ... ] or \"{ExpenseCategoryList.Marker}\" (the expense category list).");
+            if (errors.Count > 0)
+                return null;
+
             return new DocTypeDefinition(key!, name!, group, Str(root, "eventHint"), Str(root, "useWhen"), place, date,
-                fields, useLines, linesNote, lineCategories, StrList(root, "categories"), ReadRules(root));
+                fields, useLines, linesNote, lineCategories,
+                expense ? ExpenseCategoryList.Names.ToList() : StrList(root, "categories"), ReadRules(root),
+                expense, expenseLines);
         }
     }
 
@@ -202,6 +224,11 @@ public static partial class DocTypeDefinitions
         }
         return null;
     }
+
+    /// <summary>True when the property is the text "expense" (the expense category list).</summary>
+    private static bool IsMarker(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String &&
+        string.Equals(v.GetString()?.Trim(), ExpenseCategoryList.Marker, StringComparison.OrdinalIgnoreCase);
 
     private static string? Str(JsonElement el, string name)
     {

@@ -1,0 +1,81 @@
+@page "/sysadmin/categories"
+@model TransLogWebApp.Pages.SysAdmin.CategoriesModel
+@using TransLogWebApp.Data
+@{
+    ViewData["Title"] = "Expense categories";
+    ViewData["Area"] = "sysadmin";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 860px">
+        <h1 class="tl-h2 mb-2">Expense categories</h1>
+        <p class="text-body-secondary mb-2">
+            One flat list for all companies; only TransLog changes it. The AI picks one of the active categories for a receipt and
+            for each line on a slip. The <strong>Group</strong> is only a label, used to add categories up in the expense report.
+        </p>
+        <p class="text-body-secondary small mb-4">
+            Nothing is deleted: switch a category off and the AI no longer uses it, but documents that have it keep it.
+            <strong>Renaming</strong> also renames it on every document that has it. Lowest sort order first; the AI sees the list in that order.
+        </p>
+
+        @if (TempData["Message"] is string message)
+        {
+            <div class="alert alert-success">@message</div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+
+        <datalist id="cat-groups">
+            @foreach (var g in Model.GroupNames)
+            {
+                <option value="@g"></option>
+            }
+        </datalist>
+
+        @if (Model.Groups.Count == 0)
+        {
+            <p class="text-body-secondary">No categories yet. They are added when the app starts.</p>
+        }
+
+        @foreach (var g in Model.Groups)
+        {
+            <div class="tl-card mb-4">
+                <h2 class="h5 mb-1">@g.Group</h2>
+                @foreach (var c in g.Categories)
+                {
+                    var used = Model.LineCounts.GetValueOrDefault(c.Name);
+                    <form method="post" asp-page-handler="Save" class="border-top pt-3 mt-3">
+                        <input type="hidden" name="id" value="@c.Id" />
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <input type="text" name="name" value="@c.Name" maxlength="@ExpenseCategory.MaxName" class="form-control w-auto flex-grow-1 @(c.IsActive ? "" : "text-body-secondary")" aria-label="Name" autocomplete="off" required />
+                            <input type="text" name="group" value="@c.Group" maxlength="@ExpenseCategory.MaxGroup" list="cat-groups" class="form-control w-auto" style="max-width: 10rem" aria-label="Group" autocomplete="off" required />
+                            <input type="number" name="sortOrder" value="@c.SortOrder" step="1" class="form-control w-auto" style="max-width: 6rem" aria-label="Sort order" />
+                            <div class="form-check mb-0">
+                                <input type="checkbox" class="form-check-input" name="active" value="true" id="cat-active-@c.Id" checked="@c.IsActive" />
+                                <label class="form-check-label" for="cat-active-@c.Id">Active</label>
+                            </div>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm px-3 ms-auto">Save</button>
+                        </div>
+                        @if (used > 0)
+                        {
+                            <div class="form-text">On @used document @(used == 1 ? "line" : "lines").</div>
+                        }
+                    </form>
+                }
+            </div>
+        }
+
+        <div class="tl-card mb-4">
+            <h2 class="h5 mb-2">New category</h2>
+            <form method="post" asp-page-handler="Add" class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="text" name="name" maxlength="@ExpenseCategory.MaxName" class="form-control w-auto flex-grow-1" placeholder="Name, e.g. Trailer repairs" aria-label="New category name" autocomplete="off" required />
+                <input type="text" name="group" maxlength="@ExpenseCategory.MaxGroup" list="cat-groups" class="form-control w-auto" style="max-width: 10rem" placeholder="Group" aria-label="Group" autocomplete="off" required />
+                <input type="number" name="sortOrder" step="1" class="form-control w-auto" style="max-width: 6rem" placeholder="Order" aria-label="Sort order" />
+                <button type="submit" class="btn btn-tl px-4">Add</button>
+            </form>
+            <div class="form-text">Pick an existing group or type a new one. Empty order puts it at the end.</div>
+        </div>
+    </div>
+</section>

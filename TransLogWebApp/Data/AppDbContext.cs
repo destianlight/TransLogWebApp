@@ -58,6 +58,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<DocumentTypeHistory> DocumentTypeHistories => Set<DocumentTypeHistory>();
 
+    public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
+
     public DbSet<CompanyCheck> CompanyChecks => Set<CompanyCheck>();
 
     public DbSet<MediaJob> MediaJobs => Set<MediaJob>();
@@ -305,6 +307,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             t.HasIndex(x => x.Key).IsUnique();
             t.HasIndex(x => x.Name).IsUnique();
         });
+
+        b.Entity<ExpenseCategory>(c => c.HasIndex(x => x.Name).IsUnique());
 
         b.Entity<DocumentTypeHistory>(h =>
         {
