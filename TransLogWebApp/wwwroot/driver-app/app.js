@@ -98,6 +98,18 @@
 
     if (!navigator.onLine) document.documentElement.classList.add('tl-nonet');
 
+    document.addEventListener('tl:gps-unavailable', function (e) {
+        var reason = e.detail && e.detail.reason;
+        $('gpsModalMessage').textContent = reason === 'blocked'
+            ? 'Allow location access for TransLog in your browser or phone settings, then return to this page.'
+            : reason === 'off'
+                ? 'Turn on Location on your phone, then return to this page. If it is already on, try again in a moment.'
+                : 'This browser cannot provide your location. Open TransLog in a browser that supports location services.';
+        if (window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance($('gpsModal')).show();
+        }
+    });
+
     var saved = load();
     if (saved) { render(saved); setNote(''); }
 

@@ -9,7 +9,11 @@
 // Settings are here in one place for now (a company setting can take them over later).
 (function () {
     'use strict';
-    if (!window.TLQ || !navigator.geolocation) return;
+    if (!window.TLQ) return;
+    if (!navigator.geolocation) {
+        document.dispatchEvent(new CustomEvent('tl:gps-unavailable', { detail: { reason: 'unsupported' } }));
+        return;
+    }
 
     var PARKED_MS = 5 * 60 * 1000;    // parked: at most this long between positions
     var PARKED_M = 100;               // parked: moved this far = a new position (after MIN_GAP_MS)
@@ -114,7 +118,13 @@
 
     function start() {
         if (watchId !== null) return;
-        watchId = navigator.geolocation.watchPosition(raw, function () { }, {
+        watchId = navigator.geolocation.watchPosition(raw, function (error) {
+            if (error && (error.code === error.PERMISSION_DENIED || error.code === error.POSITION_UNAVAILABLE)) {
+                document.dispatchEvent(new CustomEvent('tl:gps-unavailable', {
+                    detail: { reason: error.code === error.PERMISSION_DENIED ? 'blocked' : 'off' }
+                }));
+            }
+        }, {
             enableHighAccuracy: true, maximumAge: 15000, timeout: 60000
         });
     }
