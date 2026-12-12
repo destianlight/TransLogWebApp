@@ -100,6 +100,23 @@
         <p class="text-secondary tl-note" id="note">Loading…</p>
     </main>
 
+    <div class="modal fade" id="gpsModal" tabindex="-1" aria-labelledby="gpsTitle" aria-describedby="gpsModalMessage" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="gpsTitle">Your GPS is blocked</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0" id="gpsModalMessage">Allow location access for TransLog in your browser or phone settings, then return to this page.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary px-4" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Part 11d: shown when a greyed-out (needs internet) button or menu item is tapped while offline. -->
     <div class="modal fade" id="noNetModal" tabindex="-1" aria-labelledby="noNetTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -123,9 +140,9 @@
 
     <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="/driver-app/queue.js?v=10d"></script>
-    <script src="/driver-app/app.js?v=11d"></script>
+    <script src="/driver-app/app.js?v=12a"></script>
     <script src="/driver-app/install.js?v=inst1a"></script>
-    <script src="/driver-app/gps.js?v=8e"></script>
+    <script src="/driver-app/gps.js?v=8f"></script>
     <script src="/driver-app/swipe.js?v=8e"></script>
 </body>
 </html>
