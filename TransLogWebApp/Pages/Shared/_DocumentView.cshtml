@@ -95,6 +95,10 @@
         </div>
         <p class="text-body-secondary mb-2">
             @(d.Vehicle ?? "No vehicle")@(Model.Office ? " · " + d.Driver : "")
+            @if (ed?.VehicleHint is string hint && !editing)
+            {
+                <span class="badge text-bg-info ms-1" title="From the registration on the document: edit to set it">Looks like @hint</span>
+            }
             @if (doc.DocDate is DateTime dd)
             {
                 <span> · @DocText.When(dd)</span>
@@ -164,6 +168,10 @@
                                 <option value="@v.Value" selected="@(v.Value == input.VehicleId?.ToString(inv))">@v.Text</option>
                             }
                         </select>
+                        @if (ed.VehicleHint is string vhint)
+                        {
+                            <div class="form-text">@vhint picked from the registration on the document. Save to keep it.</div>
+                        }
                     </div>
                     <div class="col-6">
                         <label class="form-label small mb-0" for="ed-driver">Driver</label>

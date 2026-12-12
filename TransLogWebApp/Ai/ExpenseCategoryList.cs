@@ -96,7 +96,57 @@ public static class ExpenseCategoryList
             await db.SaveChangesAsync();
         }
 
+        // Part 11b: how the starting types count in the expense report, added once to types that have no "expense" yet.
+        foreach (var (key, rule) in ExpenseRules)
+        {
+            var type = await db.DocumentTypes.FirstOrDefaultAsync(t => t.Key == key);
+            if (type is null || AddRule(type.Definition, rule) is not string text)
+                continue;
+            db.DocumentTypeHistories.Add(new DocumentTypeHistory
+            {
+                DocumentTypeId = type.Id,
+                Version = type.Version,
+                Definition = type.Definition,
+                SavedAt = type.UpdatedAt,
+                SavedById = type.UpdatedById,
+            });
+            type.Version++;
+            type.Definition = text;
+            type.UpdatedAt = DateTime.UtcNow;
+            type.UpdatedById = null;
+            logger.LogInformation("Part 11b: {Key} now counts in the expense report (v{Version}).", key, type.Version);
+        }
+        await db.SaveChangesAsync();
+
         await LoadAsync(db);
+    }
+
+    /// <summary>Part 11b: the "expense" rule of each starting type that counts as an expense.</summary>
+    private static readonly (string Key, string Rule)[] ExpenseRules =
+    [
+        ("FuelSlip", """{ "amount": "Amount", "categoryField": "Product" }"""),
+        ("GeneralReceipt", """{ "amount": "Total", "categoryField": "Category" }"""),
+        ("WeighbridgeTicket", """{ "amount": "Fee", "category": "Weighbridge fees", "lines": false }"""),
+        ("TollSlip", """{ "amount": "Amount", "category": "Tolls" }"""),
+    ];
+
+    /// <summary>The definition with "expense" added, or null when it already has one (or cannot be read).</summary>
+    private static string? AddRule(string definition, string rule)
+    {
+        try
+        {
+            if (JsonNode.Parse(definition, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) is not JsonObject root ||
+                root.ContainsKey("expense"))
+                return null;
+            root["expense"] = JsonNode.Parse(rule);
+            var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            // Only when the type still reads with the rule (field names changed by hand = left alone).
+            return DocTypeDefinitions.Parse(text, out _) is { Expense: not null } ? text : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

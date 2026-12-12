@@ -365,6 +365,7 @@ public static class AiPromptSeeds
             "Never calculate Litres, Amount, OdoOnSlip or SlipNo.",
             "If the slip is held over an open tank or filler neck, say so in the scene state."
           ],
+          "expense": { "amount": "Amount", "categoryField": "Product" },
           "checks": ["Litres x PricePerL close to the fuel line total", "Line totals add up to Amount"],
           "duplicate": ["SlipNo", "SlipAt", "Amount"]
         }
@@ -386,6 +387,7 @@ public static class AiPromptSeeds
           ],
           "categories": "expense",
           "lines": { "use": true, "categories": "expense" },
+          "expense": { "amount": "Total", "categoryField": "Category" },
           "checks": ["Line totals add up to Total"],
           "duplicate": [["Supplier", "ReceiptNo", "Total"], ["Supplier", "ReceiptAt", "Total"]]
         }
@@ -474,6 +476,7 @@ public static class AiPromptSeeds
             { "name": "OverloadNoted", "slot": "Bool1", "hint": "The ticket says overloaded" }
           ],
           "lines": { "use": true, "note": "Axle or axle-group weights when printed: description 'Axle group 1', qty = kg, unit kg" },
+          "expense": { "amount": "Fee", "category": "Weighbridge fees", "lines": false },
           "checks": ["GrossKg - TareKg = NetKg (small tolerance)"],
           "duplicate": ["TicketNo", "Site"]
         }
@@ -494,6 +497,7 @@ public static class AiPromptSeeds
             { "name": "PassedAt", "slot": "Date1", "hint": "Date and time on the slip", "req": true }
           ],
           "lines": { "use": false },
+          "expense": { "amount": "Amount", "category": "Tolls" },
           "duplicate": ["Plaza", "PassedAt", "Amount"]
         }
         """,

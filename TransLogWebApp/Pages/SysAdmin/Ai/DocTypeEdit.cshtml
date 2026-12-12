@@ -55,6 +55,7 @@
                     <li>Slots (where the value is saved; each used once per type): @DocTypeDefinitions.SlotList(). Slots are for TransLog only and never go to the AI. Once documents of this type are saved, do not move a field to another slot.</li>
                     <li><code>place</code>: the field that names the place (station, supplier, customer); <code>date</code>: the field with the document's own date and time (a Date slot).</li>
                     <li><code>lines</code>: <code>{ "use": true }</code> for items, optional <code>categories</code> and <code>note</code>. <code>categories</code> at the top: the list for a Category field. Use <code>"categories": "expense"</code> (at the top or in <code>lines</code>) for the expense category list kept under <a href="/sysadmin/categories">Categories</a>.</li>
+                    <li><code>expense</code> (optional): how the type counts in the expense report, e.g. <code>{ "amount": "Amount", "categoryField": "Product" }</code> or <code>{ "amount": "Fee", "category": "Weighbridge fees", "lines": false }</code>. Without it the type never counts.</li>
                     <li>Anything else (<code>checks</code>, <code>duplicate</code>, notes) is kept as typed for later parts.</li>
                 </ul>
             </details>

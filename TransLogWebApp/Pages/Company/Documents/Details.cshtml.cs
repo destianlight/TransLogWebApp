@@ -148,20 +148,27 @@ public class DetailsModel(DocumentLists lists, DocumentEditor editor, AppDbConte
         var canEdit = DocumentEditor.CanEdit(User);
         var pending = await editor.PendingReadAsync(doc, ct);
 
+        // Part 11b: no vehicle on the document, but its registration matches a vehicle: offered in the form (saved only on Save).
+        var suggested = canEdit && input is null ? await editor.SuggestVehicleAsync(doc, def, companyId, ct) : null;
+        var formInput = input ?? DocEditInput.From(doc, def);
+        if (suggested is { } sv && input is null)
+            formInput.VehicleId = sv.Id;
+
         var info = new DocEditorInfo(
             canEdit,
             DocumentEditor.CanReopen(User),
             Editing: canEdit && doc.Status == ExtractedStatus.Extracted && pending is null && (Edit || input is not null),
             pending,
             def,
-            input ?? DocEditInput.From(doc, def),
+            formInput,
             canEdit ? await editor.TypeChoicesAsync(doc.DocumentTypeId, ct) : [],
             canEdit ? await editor.VehicleChoicesAsync(companyId, doc.VehicleId, ct) : [],
             canEdit ? await editor.DriverChoicesAsync(companyId, doc.DriverId, ct) : [],
             await editor.HistoryAsync(companyId, doc.Id, ct),
             await editor.UserNameAsync(doc.VerifiedByUserId, ct),
             await editor.UserNameAsync(doc.EditedByUserId, ct),
-            error);
+            error,
+            suggested?.Registration);
         if (input is not null)
             info.Input.Stamp = doc.Stamp;
 

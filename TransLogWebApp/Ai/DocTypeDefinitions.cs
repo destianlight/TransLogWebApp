@@ -25,13 +25,23 @@ public record DocTypeDefinition(
     List<string> Categories,
     string? Rules = null,
     bool ExpenseCategories = false,
-    bool ExpenseLineCategories = false)
+    bool ExpenseLineCategories = false,
+    DocExpense? Expense = null)
 {
     /// <summary>The header field that holds the category (the field named "Category"), when the type has a category list.</summary>
     public DocField? CategoryField => Categories.Count == 0 && !ExpenseCategories
         ? null
         : Fields.FirstOrDefault(f => string.Equals(f.Name, "Category", StringComparison.OrdinalIgnoreCase));
 }
+
+/// <summary>
+/// Part 11b: how a document type counts in the expense report ("expense" in the definition). Amount = the field with the
+/// document's total; CategoryField = the field holding its category (Product on a Fuel Slip, Category on a receipt), or
+/// Category = one fixed category for the whole type (Tolls on a Toll Slip). Lines with a total count under their own
+/// category; whatever is left of the total goes to the document's category ("lines": false = lines never count, e.g. axle
+/// weights). A type without "expense" never counts.
+/// </summary>
+public record DocExpense(string Amount, string? CategoryField, string? Category, bool Lines = true);
 
 /// <summary>
 /// Part 7a2: reads and checks a document type's json Definition. Only what the code needs is checked; any other
@@ -189,13 +199,31 @@ public static partial class DocTypeDefinitions
             if (linesEl.ValueKind == JsonValueKind.Object && !expenseLines &&
                 linesEl.TryGetProperty("categories", out var lineCatEl) && lineCatEl.ValueKind == JsonValueKind.String)
                 errors.Add($"\"lines\" \"categories\" must be a list [ ... ] or \"{ExpenseCategoryList.Marker}\" (the expense category list).");
+            // Part 11b: "expense": { "amount": "Amount", "categoryField": "Product" } or { "amount": "Fee", "category": "Weighbridge fees" }.
+            DocExpense? expenseRule = null;
+            if (root.TryGetProperty("expense", out var expEl) && expEl.ValueKind != JsonValueKind.Null)
+            {
+                var amount = expEl.ValueKind == JsonValueKind.Object ? Str(expEl, "amount") : null;
+                var catField = expEl.ValueKind == JsonValueKind.Object ? Str(expEl, "categoryField") : null;
+                var fixedCat = expEl.ValueKind == JsonValueKind.Object ? Str(expEl, "category") : null;
+                if (amount is null || fields.FirstOrDefault(x => string.Equals(x.Name, amount, StringComparison.OrdinalIgnoreCase)) is not { } af ||
+                    !af.Slot.StartsWith("Money", StringComparison.Ordinal))
+                    errors.Add("\"expense\" needs \"amount\": the name of a Money field (e.g. { \"amount\": \"Amount\", \"categoryField\": \"Category\" }).");
+                else if (catField is not null && !fieldNames.Contains(catField))
+                    errors.Add($"\"expense\" \"categoryField\" names {catField}, which is not one of the fields.");
+                else if (catField is null && fixedCat is null)
+                    errors.Add("\"expense\" needs \"categoryField\" (a field) or \"category\" (one fixed category).");
+                else
+                    expenseRule = new DocExpense(af.Name, catField is null ? null : fields.First(x => string.Equals(x.Name, catField, StringComparison.OrdinalIgnoreCase)).Name, fixedCat,
+                        !(expEl.TryGetProperty("lines", out var el) && el.ValueKind == JsonValueKind.False));
+            }
             if (errors.Count > 0)
                 return null;
 
             return new DocTypeDefinition(key!, name!, group, Str(root, "eventHint"), Str(root, "useWhen"), place, date,
                 fields, useLines, linesNote, lineCategories,
                 expense ? ExpenseCategoryList.Names.ToList() : StrList(root, "categories"), ReadRules(root),
-                expense, expenseLines);
+                expense, expenseLines, expenseRule);
         }
     }
 

@@ -1,0 +1,17 @@
+@page "/company/expenses"
+@model TransLogWebApp.Pages.Company.ExpensesModel
+@{
+    ViewData["Title"] = "Expenses";
+    ViewData["Area"] = "company";
+}
+
+<section class="tl-section">
+    <div class="container" style="max-width: 900px">
+        <h1 class="tl-h2 mb-2">Expenses</h1>
+        <p class="text-body-secondary small mb-3">
+            From the fuel slips, receipts, toll slips and weighbridge fees. Each line on a slip counts under its own category;
+            rejected documents never count.
+        </p>
+        <partial name="_ExpenseReport" model="Model.View" />
+    </div>
+</section>

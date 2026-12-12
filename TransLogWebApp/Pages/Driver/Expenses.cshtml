@@ -1,0 +1,13 @@
+@page "/driver/expenses"
+@model TransLogWebApp.Pages.Driver.ExpensesModel
+@{
+    ViewData["Title"] = "My expenses";
+    ViewData["Area"] = "driver";
+}
+
+<div class="container py-4" style="max-width: 760px">
+    <p class="mb-2"><a href="/driver">&larr; Home</a></p>
+    <h1 class="h3 mb-2">My expenses</h1>
+    <p class="text-secondary small mb-3">What your fuel slips, receipts and toll slips add up to. Rejected slips are not counted.</p>
+    <partial name="_ExpenseReport" model="Model.View" />
+</div>

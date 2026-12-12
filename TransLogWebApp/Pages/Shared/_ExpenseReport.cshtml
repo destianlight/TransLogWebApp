@@ -1,0 +1,166 @@
+@model TransLogWebApp.Documents.ExpenseView
+@using TransLogWebApp.Data
+@using TransLogWebApp.Documents
+@{
+    var f = Model.Filter;
+    var r = Model.Result;
+    var (monthFrom, monthTo) = ExpenseReport.ThisMonth();
+    var lastFrom = monthFrom.AddMonths(-1);
+    var lastTo = monthFrom.AddDays(-1);
+    string Link(string query) => Model.BaseUrl + (query.Length > 0 ? "?" + query : "");
+    string Period(DateOnly from, DateOnly to) => Link((f with { From = from, To = to, Pick = null }).Query());
+    var vehicleValue = f.NoVehicle ? "none" : f.VehicleId?.ToString();
+    var csvQuery = f.Query();
+}
+@* Part 11b: the expense report, shared by the office page and the driver's own page. *@
+
+<form method="get" class="row g-2 align-items-end mb-2">
+    <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="from">From</label>
+        <input class="form-control" type="date" id="from" name="from" value="@(f.From?.ToString("yyyy-MM-dd"))" />
+    </div>
+    <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="to">To</label>
+        <input class="form-control" type="date" id="to" name="to" value="@(f.To?.ToString("yyyy-MM-dd"))" />
+    </div>
+    @if (Model.Office)
+    {
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1" for="driverId">Driver</label>
+            <select class="form-select" id="driverId" name="driverId">
+                <option value="">All drivers</option>
+                @foreach (var o in Model.Drivers)
+                {
+                    <option value="@o.Value" selected="@(o.Value == f.DriverId?.ToString())">@o.Text</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="vehicleId">Vehicle</label>
+        <select class="form-select" id="vehicleId" name="vehicleId">
+            <option value="">All vehicles</option>
+            <option value="none" selected="@f.NoVehicle">No vehicle</option>
+            @foreach (var o in Model.Vehicles)
+            {
+                <option value="@o.Value" selected="@(o.Value == vehicleValue)">@o.Text</option>
+            }
+        </select>
+    </div>
+    <div class="col-12 col-md-auto">
+        <div class="btn-group w-100" role="group" aria-label="Show totals by">
+            <input type="radio" class="btn-check" name="by" id="by-cat" value="" autocomplete="off" checked="@(!f.ByGroup)" />
+            <label class="btn btn-outline-secondary" for="by-cat">By category</label>
+            <input type="radio" class="btn-check" name="by" id="by-group" value="group" autocomplete="off" checked="@f.ByGroup" />
+            <label class="btn btn-outline-secondary" for="by-group">By group</label>
+        </div>
+    </div>
+    <div class="col-12 col-md-auto d-flex gap-2 ms-auto">
+        <button type="submit" class="btn btn-tl px-4 flex-grow-1">Show</button>
+        <a class="btn btn-outline-secondary" href="@Model.BaseUrl">Reset</a>
+    </div>
+</form>
+
+<div class="d-flex flex-wrap gap-2 mb-3 small">
+    <a class="btn btn-sm btn-outline-secondary" href="@Period(monthFrom, monthTo)">This month</a>
+    <a class="btn btn-sm btn-outline-secondary" href="@Period(lastFrom, lastTo)">Last month</a>
+    <a class="btn btn-sm btn-outline-secondary" href="@Period(new DateOnly(monthTo.Year, 1, 1), monthTo)">This year</a>
+    <a class="btn btn-sm btn-outline-primary ms-auto" href="@(Model.BaseUrl + "?handler=Csv" + (csvQuery.Length > 0 ? "&" + csvQuery : ""))">
+        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#download"></use></svg> CSV@(string.IsNullOrEmpty(f.Pick) ? "" : " (" + f.Pick + ")")
+    </a>
+</div>
+
+<div class="tl-card mb-3">
+    <div class="d-flex justify-content-between align-items-baseline mb-2">
+        <span class="text-body-secondary small">@r.Documents @(r.Documents == 1 ? "document" : "documents") · incl. VAT · rejected not counted</span>
+        <span class="fs-4 fw-semibold">@DocumentLists.Rand(r.Total)</span>
+    </div>
+
+    @if (r.Rows.Count == 0)
+    {
+        <p class="text-body-secondary mb-0">No expenses in this period.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@(f.ByGroup ? "Group" : "Category")</th>
+                        @if (!f.ByGroup)
+                        {
+                            <th>Group</th>
+                        }
+                        <th class="text-end">Docs</th>
+                        <th class="text-end">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in r.Rows)
+                    {
+                        var on = string.Equals(row.Name, f.Pick, StringComparison.OrdinalIgnoreCase);
+                        <tr class="@(on ? "table-active" : "")">
+                            <td>
+                                <a href="@Link((f with { Pick = on ? null : row.Name }).Query())#picked">@row.Name</a>
+                                @if (row.Name is ExpenseReport.NoCategory || row.Group == ExpenseReport.NotListed)
+                                {
+                                    <span class="badge text-bg-warning ms-1">check</span>
+                                }
+                            </td>
+                            @if (!f.ByGroup)
+                            {
+                                <td class="text-body-secondary small">@row.Group</td>
+                            }
+                            <td class="text-end">@row.Documents</td>
+                            <td class="text-end text-nowrap">@DocumentLists.Rand(row.Amount)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="fw-semibold">
+                        <td colspan="@(f.ByGroup ? 2 : 3)">Total</td>
+                        <td class="text-end text-nowrap">@DocumentLists.Rand(r.Total)</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <p class="small text-body-secondary mt-2 mb-0">Tap a row to see its documents.</p>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(f.Pick))
+{
+    <div class="tl-card mb-3" id="picked">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+            <h2 class="h5 mb-0">@f.Pick</h2>
+            <a class="small" href="@Link(f.Query(withPick: false))">Close</a>
+        </div>
+        @if (r.Picked.Count == 0)
+        {
+            <p class="text-body-secondary mb-0">No documents.</p>
+        }
+        else
+        {
+            <div class="list-group list-group-flush">
+                @foreach (var d in r.Picked)
+                {
+                    <a class="list-group-item list-group-item-action px-0" href="@(Model.DocumentsUrl)/@d.DocumentId">
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="fw-semibold">@d.TypeName@(d.Place is string p ? " · " + p : "")</span>
+                            <span class="text-nowrap fw-semibold">@DocumentLists.Rand(d.Amount)</span>
+                        </div>
+                        <div class="small text-body-secondary d-flex flex-wrap gap-2 align-items-center">
+                            <span>@d.At.ToString("yyyy-MM-dd HH:mm")</span>
+                            <span>@(d.Vehicle ?? "No vehicle")@(Model.Office ? " · " + d.Driver : "")</span>
+                            <span class="badge @DocText.StatusClass(d.Status)">@DocText.StatusText(d.Status)</span>
+                            @if (Model.Office && d.NeedsReview)
+                            {
+                                <span class="badge text-bg-warning">Check this</span>
+                            }
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+}

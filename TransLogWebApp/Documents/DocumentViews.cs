@@ -75,7 +75,8 @@ public sealed record DocEditorInfo(
     List<DocLogView> History,
     string? VerifiedBy,
     string? EditedBy,
-    string? Error);
+    string? Error,
+    string? VehicleHint = null);
 
 /// <summary>Part 10a: small texts shared by the document pages.</summary>
 public static class DocText

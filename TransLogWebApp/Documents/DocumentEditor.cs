@@ -150,6 +150,37 @@ public class DocumentEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
             .Select(t => new SelectListItem(t.Name, t.Id.ToString(), t.Id == currentTypeId))
             .ToListAsync(ct);
 
+    /// <summary>
+    /// Part 11b: a document with no vehicle (an office upload, a photo sent with no truck linked) whose registration
+    /// (a RegOn... field read from the document) matches one of the company's active vehicles: that vehicle. Spaces,
+    /// dashes and capitals do not matter.
+    /// </summary>
+    public async Task<(int Id, string Registration)?> SuggestVehicleAsync(Document d, DocTypeDefinition? def, int companyId, CancellationToken ct = default)
+    {
+        if (d.VehicleId is not null || def is null)
+            return null;
+        var regs = def.Fields
+            .Where(f => f.Name.StartsWith("RegOn", StringComparison.OrdinalIgnoreCase) && f.Slot.StartsWith("Text", StringComparison.Ordinal))
+            .Select(f => Compact(DocumentSlots.Get(d, f.Slot) as string))
+            .Where(r => r.Length >= 4)
+            .ToList();
+        if (regs.Count == 0)
+            return null;
+        var vehicles = await db.Vehicles.AsNoTracking()
+            .Where(v => v.CompanyId == companyId && v.IsActive)
+            .Select(v => new { v.Id, v.RegistrationNo })
+            .ToListAsync(ct);
+        foreach (var reg in regs)
+        {
+            if (vehicles.FirstOrDefault(v => Compact(v.RegistrationNo) == reg) is { } match)
+                return (match.Id, match.RegistrationNo);
+        }
+        return null;
+    }
+
+    private static string Compact(string? text) =>
+        text is null ? "" : new string(text.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
     /// <summary>The company's vehicles (active ones, plus the document's own).</summary>
     public async Task<List<SelectListItem>> VehicleChoicesAsync(int companyId, int? current, CancellationToken ct = default) =>
         await db.Vehicles.AsNoTracking()
