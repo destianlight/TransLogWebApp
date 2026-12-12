@@ -70,6 +70,37 @@
     </a>
 </div>
 
+@if (r.Rows.Count > 0)
+{
+    @* Part 11c: donut (share per category or group, tap a slice for its documents), bars over time and (office) per vehicle. *@
+    <div class="row g-3 mb-3">
+        <div class="col-md-5">
+            <div class="tl-card h-100">
+                <h2 class="h6 mb-2">Share per @(f.ByGroup ? "group" : "category")</h2>
+                <div style="position: relative; height: 280px"><canvas id="expenseDonut" aria-label="Share per @(f.ByGroup ? "group" : "category")" role="img"></canvas></div>
+            </div>
+        </div>
+        <div class="col-md-7">
+            <div class="tl-card h-100">
+                <h2 class="h6 mb-2">Over time</h2>
+                <div style="position: relative; height: 280px"><canvas id="expenseTime" aria-label="Spending over time per group" role="img"></canvas></div>
+            </div>
+        </div>
+        @if (Model.Office)
+        {
+            <div class="col-12">
+                <div class="tl-card">
+                    <h2 class="h6 mb-2">Per vehicle</h2>
+                    <div style="position: relative; height: 200px"><canvas id="expenseVehicles" aria-label="Spending per vehicle per group" role="img"></canvas></div>
+                </div>
+            </div>
+        }
+    </div>
+    <script type="application/json" id="expenseChartData">@Html.Raw(ExpenseReport.ChartJson(r, f, Model.Office, name => Link((f with { Pick = name }).Query())))</script>
+    <script src="/lib/chartjs/chart.umd.min.js?v=4.6.3"></script>
+    <script src="/js/expense-charts.js?v=11c"></script>
+}
+
 <div class="tl-card mb-3">
     <div class="d-flex justify-content-between align-items-baseline mb-2">
         <span class="text-body-secondary small">@r.Documents @(r.Documents == 1 ? "document" : "documents") · incl. VAT · rejected not counted</span>

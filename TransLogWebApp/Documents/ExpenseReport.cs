@@ -51,7 +51,11 @@ public sealed record ExpenseDoc(
     long DocumentId, DateTime At, string? Vehicle, string Driver, string TypeName, string? Place, decimal Amount,
     ExtractedStatus Status, bool NeedsReview);
 
-public sealed record ExpenseResult(List<ExpenseSum> Rows, decimal Total, int Documents, List<ExpenseDoc> Picked, List<ExpensePart> Parts);
+public sealed record ExpenseResult(List<ExpenseSum> Rows, decimal Total, int Documents, List<ExpenseDoc> Picked, List<ExpensePart> Parts)
+{
+    /// <summary>Part 11c: the groups in the order of the category list (for the chart colours and stacks).</summary>
+    public List<string> GroupOrder { get; init; } = [];
+}
 
 /// <summary>
 /// Part 11b: the expense report ("TransLog Expense Report Plan"). Only document types with an "expense" rule count.
@@ -173,7 +177,98 @@ public class ExpenseReport(AppDbContext db)
                 .ToList();
         }
 
-        return new ExpenseResult(rows, parts.Sum(x => x.Amount), parts.Select(x => x.DocumentId).Distinct().Count(), picked, parts);
+        var groupOrder = parts.GroupBy(x => x.Group, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Min(x => Order(x.Category))).ThenBy(g => g.Key)
+            .Select(g => g.First().Group).ToList();
+        return new ExpenseResult(rows, parts.Sum(x => x.Amount), parts.Select(x => x.DocumentId).Distinct().Count(), picked, parts)
+        {
+            GroupOrder = groupOrder,
+        };
+    }
+
+    /// <summary>
+    /// Part 11c: the data for the charts, as json for expense-charts.js: the donut (the rows of the table, the small ones
+    /// together), the bars over time per day / week / month (from the period's length) stacked by group, and (office) the
+    /// bars per vehicle stacked by group. Links = where a tap on a slice goes (the row's documents).
+    /// </summary>
+    public static string ChartJson(ExpenseResult r, ExpenseFilter f, bool office, Func<string, string> pickLink)
+    {
+        var groups = r.GroupOrder;
+        var total = r.Total;
+
+        // Donut: slices of 3% or more, the rest as "Smaller ones" (not a link).
+        var slices = new List<object>();
+        var small = 0m;
+        foreach (var row in r.Rows)
+        {
+            if (total > 0 && row.Amount > 0 && row.Amount / total >= 0.03m)
+                slices.Add(new { label = row.Name, group = f.ByGroup ? row.Name : row.Group, value = row.Amount, link = pickLink(row.Name) });
+            else
+                small += row.Amount;
+        }
+        if (small > 0)
+            slices.Add(new { label = "Smaller ones", group = (string?)null, value = small, link = (string?)null });
+
+        // Bars over time: the bucket size from the period's length.
+        var from = f.From ?? (r.Parts.Count > 0 ? DateOnly.FromDateTime(r.Parts.Min(x => x.At)) : DateOnly.FromDateTime(DateTime.Today));
+        var to = f.To ?? (r.Parts.Count > 0 ? DateOnly.FromDateTime(r.Parts.Max(x => x.At)) : from);
+        var days = to.DayNumber - from.DayNumber + 1;
+        var unit = days <= 14 ? "day" : days <= 92 ? "week" : "month";
+        DateOnly Bucket(DateOnly d) => unit switch
+        {
+            "day" => d,
+            "week" => d.AddDays(-(((int)d.DayOfWeek + 6) % 7)),
+            _ => new DateOnly(d.Year, d.Month, 1),
+        };
+        var buckets = new List<DateOnly>();
+        for (var b = Bucket(from); b <= to; b = unit switch { "day" => b.AddDays(1), "week" => b.AddDays(7), _ => b.AddMonths(1) })
+            buckets.Add(b);
+        if (buckets.Count > 400)
+            buckets = buckets.Take(400).ToList();
+        var labels = buckets.Select(b => unit switch
+        {
+            "month" => b.ToString("MMM yyyy", Inv),
+            _ => b.ToString("d MMM", Inv),
+        }).ToList();
+        var index = buckets.Select((b, i) => (b, i)).ToDictionary(x => x.b, x => x.i);
+        var time = groups.Select(g =>
+        {
+            var values = new decimal[buckets.Count];
+            foreach (var p in r.Parts.Where(x => string.Equals(x.Group, g, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (index.TryGetValue(Bucket(DateOnly.FromDateTime(p.At)), out var i))
+                    values[i] += p.Amount;
+            }
+            return new { group = g, values };
+        }).ToList();
+
+        // Bars per vehicle (office): the 15 that cost the most, stacked by group.
+        object? perVehicle = null;
+        if (office)
+        {
+            var top = r.Parts.GroupBy(x => x.Vehicle ?? "No vehicle")
+                .Select(g => new { Name = g.Key, Sum = g.Sum(x => x.Amount) })
+                .OrderByDescending(x => x.Sum).Take(15).Select(x => x.Name).ToList();
+            perVehicle = new
+            {
+                labels = top,
+                series = groups.Select(g => new
+                {
+                    group = g,
+                    values = top.Select(v => r.Parts.Where(x => (x.Vehicle ?? "No vehicle") == v &&
+                                                                string.Equals(x.Group, g, StringComparison.OrdinalIgnoreCase))
+                        .Sum(x => x.Amount)).ToList(),
+                }).ToList(),
+            };
+        }
+
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            groups,
+            donut = slices,
+            time = new { unit, labels, series = time },
+            vehicles = perVehicle,
+        });
     }
 
     /// <summary>The parts of the tapped row (all parts when no row is picked).</summary>

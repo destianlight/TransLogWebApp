@@ -66,6 +66,8 @@ a.tl-captile:active { transform: scale(.97); }
 .tl-go.tl-to-left .tl-swipe-knob { background: #DC2626; }
 .tl-go.tl-to-right .tl-swipe-knob { background: #16A34A; }
 .tl-swipe.tl-off { opacity: .45; }
+/* Part 11c: the slide bar is narrower: 10% space left and right. */
+#swipeBar { padding-left: 10%; padding-right: 10%; }
 .tl-swipe.tl-off .tl-swipe-knob { cursor: default; }
 
 /* Undo toast at the bottom; the bar shrinks over the Undo time. */
@@ -78,3 +80,12 @@ a.tl-captile:active { transform: scale(.97); }
 .tl-swipe-toastbar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #FBBF24; transform-origin: left;
     animation: tl-swipe-shrink linear forwards; }
 @keyframes tl-swipe-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Part 11c: offline, what needs internet is greyed out and says so; a tap shows the note instead of a browser error. */
+.tl-nonet .needs-net { opacity: .45; filter: grayscale(1); }
+.tl-nonet a.tl-bigbtn.needs-net { position: relative; }
+.tl-nonet a.tl-bigbtn.needs-net::after {
+    content: "Needs internet"; position: absolute; top: .5rem; right: .75rem;
+    font-size: .7rem; font-weight: 600; padding: .1rem .45rem; border-radius: 1rem;
+    background: var(--bs-secondary-bg); color: var(--bs-secondary-color);
+}

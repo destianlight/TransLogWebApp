@@ -87,12 +87,16 @@
 
     function setOffline(off, hasData) {
         $('offline').hidden = !off;
+        // Part 11c: what needs internet is greyed out (not hidden, so nothing moves) while there is none.
+        document.documentElement.classList.toggle('tl-nonet', off);
         $('offlineText').textContent = hasData
             ? 'You are offline. Showing what was saved on this phone.'
             : 'No connection yet. Connect once to load your details.';
     }
 
     function setNote(text) { $('note').textContent = text; }
+
+    if (!navigator.onLine) document.documentElement.classList.add('tl-nonet');
 
     var saved = load();
     if (saved) { render(saved); setNote(''); }
@@ -144,7 +148,7 @@
     // Pages that need the server say so instead of showing a browser error.
     document.addEventListener('click', function (e) {
         var a = e.target.closest && e.target.closest('.needs-net');
-        if (a && !navigator.onLine) {
+        if (a && (!navigator.onLine || document.documentElement.classList.contains('tl-nonet'))) {
             e.preventDefault();
             setNote('That needs internet. Try again when you have signal.');
         }
