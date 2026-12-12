@@ -70,6 +70,22 @@ public static class SettingKeys
     public const string WeakHintConfidenceDescription =
         "Timeline (AI matching): a photo whose event hint has a confidence below this, from 0 to 1, is matched by the AI instead of the rules.";
 
+    /// <summary>Part 12a: a place needs at least this many confirmed events before the heat map says anything about it.</summary>
+    public const string PoiMinSamples = "Poi.MinSamples";
+
+    public const int DefaultPoiMinSamples = 5;
+
+    public const string PoiMinSamplesDescription =
+        "Places (heat map): how many confirmed events a place needs before its history is used as a hint (event.match, likely type on a Stop).";
+
+    /// <summary>Part 12a: a bare Stop shows "likely X" only when X has at least this share (0.5 to 1) of the place's confirmed events.</summary>
+    public const string PoiStrongShare = "Poi.StrongShare";
+
+    public const double DefaultPoiStrongShare = 0.8;
+
+    public const string PoiStrongShareDescription =
+        "Places (heat map): a Stop shows a likely type only when that type has at least this share of the place's confirmed events, from 0.5 to 1.";
+
     public const string DistanceCutoffDescription =
         "How close (in metres) GPS points must be to count as the same place. An event type can use a wider distance of its own.";
 }

@@ -1,0 +1,72 @@
+@page "/sysadmin/places"
+@model TransLogWebApp.Pages.SysAdmin.PlacesModel
+@using TransLogWebApp.Ai
+@using TransLogWebApp.Timeline
+@{
+    ViewData["Title"] = "Places";
+    ViewData["Area"] = "sysadmin";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<section class="tl-section">
+    <div class="container">
+        <h1 class="tl-h2 mb-2">Places</h1>
+        <p class="text-body-secondary small mb-3">
+            Where confirmed events happened, all companies together (an event the office confirmed, or one with a verified
+            document; Stop, Unknown and vehicle or trailer changes never count). One circle per spot of about 200 m: bigger
+            means more events, the colour is the busiest type's group.
+            A place is used as a hint from @Model.MinSamples confirmed events within @Model.Radius m; a Stop shows
+            "likely …" when one type has @((Model.StrongShare * 100).ToString("0", inv))% or more.
+            Change these under <a href="/sysadmin/settings">Settings</a> (Poi.MinSamples, Poi.StrongShare, distance cut-off).
+        </p>
+
+        @if (Model.Spots.Count == 0)
+        {
+            <div class="alert alert-info">No confirmed events with a position yet. The map fills up as the office confirms events and verifies documents.</div>
+        }
+        else
+        {
+            if (Model.Capped)
+            {
+                <div class="alert alert-warning small">Only the newest @TransLogWebApp.Places.PlaceHeat.MaxMapEvents confirmed events are shown.</div>
+            }
+
+            <p class="small mb-2">@Model.Events confirmed @(Model.Events == 1 ? "event" : "events") at @Model.Spots.Count @(Model.Spots.Count == 1 ? "spot" : "spots").</p>
+
+            <link rel="stylesheet" href="/lib/leaflet/leaflet.css" />
+            <div id="placesMap" class="rounded border mb-4" style="height: 60vh; min-height: 320px"></div>
+
+            <h2 class="h5">Busiest spots</h2>
+            <div class="tl-card p-0 table-responsive">
+                <table class="table table-sm small align-middle mb-0">
+                    <thead>
+                        <tr><th class="ps-3">Spot</th><th>Events</th><th>Types</th><th>Last</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model.Spots.Take(PlacesModel.TableRows))
+                        {
+                            <tr>
+                                <td class="ps-3 text-nowrap">
+                                    <a href="@TimelineText.MapUrl(s.Lat, s.Lng)" target="_blank" rel="noopener">@s.Lat.ToString("0.0000", inv), @s.Lng.ToString("0.0000", inv)</a>
+                                </td>
+                                <td>@s.Total @if (s.Total < Model.MinSamples) { <span class="text-body-secondary">(too few)</span> }</td>
+                                <td>@PlacesModel.Breakdown(s)</td>
+                                <td class="text-nowrap">@Sast.FromUtc(s.LastAt).ToString("d MMM yyyy")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <script type="application/json" id="placesData">@Html.Raw(Model.MapJson())</script>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    @if (Model.Spots.Count > 0)
+    {
+        <script src="/lib/leaflet/leaflet.js"></script>
+        <script src="/js/places-map.js" asp-append-version="true"></script>
+    }
+}

@@ -28,6 +28,13 @@
                 <span class="tl-evdot" aria-hidden="true"></span>
                 <span class="fw-semibold">@e.Type</span>
                 <span class="small text-body-secondary">@e.Group</span>
+                @if (Model.Office && e.Likely is string likely)
+                {
+                    @* Part 12a: a suggestion from the place's confirmed history; it changes nothing on the event. *@
+                    <span class="badge text-bg-light border ms-1" title="@e.LikelyWhy">
+                        <svg class="bi" aria-hidden="true"><use href="/images/icons.svg#geo-alt-fill"></use></svg> likely @likely
+                    </span>
+                }
                 @if (e.Status == EventStatus.Open)
                 {
                     <span class="badge text-bg-success ms-1">Now</span>

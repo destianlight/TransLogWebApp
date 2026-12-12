@@ -72,6 +72,9 @@ public static class AiPromptSeeds
                  {
                      (SettingKeys.MatchMinConfidence, "0.7", SettingKeys.MatchMinConfidenceDescription),
                      (SettingKeys.WeakHintConfidence, "0.5", SettingKeys.WeakHintConfidenceDescription),
+                     // Part 12a: the heat map (Places).
+                     (SettingKeys.PoiMinSamples, "5", SettingKeys.PoiMinSamplesDescription),
+                     (SettingKeys.PoiStrongShare, "0.8", SettingKeys.PoiStrongShareDescription),
                  })
         {
             if (await db.SystemSettings.AnyAsync(s => s.Key == key))

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Ai;
 using TransLogWebApp.Data;
+using TransLogWebApp.Places;
 
 namespace TransLogWebApp.Timeline;
 
@@ -233,6 +234,10 @@ public class EventMatcher(AppDbContext db, AiProviders providers, AiLog log)
                 .Append(req.Place is null ? "" : $" ({Cut(req.Place, 200)})").AppendLine();
         else
             sb.AppendLine("GPS where photographed: not used for this item");
+        // Part 12a: what confirmed events say about this place (only when enough is known).
+        if (req.Lat is double hLat && req.Lng is double hLng &&
+            PlaceHeat.HintLine(await PlaceHeat.LookupAsync(db, hLat, hLng, ct: ct)) is string known)
+            sb.AppendLine(known);
         if (!string.IsNullOrWhiteSpace(caption))
             sb.Append("Driver's caption: ").AppendLine(Cut(caption.Trim(), 200));
 

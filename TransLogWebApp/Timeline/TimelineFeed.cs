@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TransLogWebApp.Ai;
 using TransLogWebApp.Data;
+using TransLogWebApp.Places;
 
 namespace TransLogWebApp.Timeline;
 
@@ -55,6 +56,12 @@ public sealed record FeedEvent(
 
     /// <summary>Part 9a: the company checks on this event (the checklist).</summary>
     public List<FeedCheck> Checks { get; init; } = [];
+
+    /// <summary>Part 12a: for a bare Stop or Unknown, "Refuel 92%" when the place's confirmed history points strongly at one type.</summary>
+    public string? Likely { get; init; }
+
+    /// <summary>Part 12a: the history behind <see cref="Likely"/>, for its tooltip.</summary>
+    public string? LikelyWhy { get; init; }
 }
 
 /// <summary>Part 8c: the card between two events of the same vehicle: time, distance and average speed.</summary>
@@ -126,6 +133,7 @@ public class TimelineFeed(AppDbContext db)
                 Driver = e.Driver!.FullName,
                 e.EventTypeId,
                 Type = e.EventType!.Name,
+                TypeCode = e.EventType!.Code,
                 Group = e.EventType!.Group!.Name,
                 e.EventType!.GroupId,
                 e.EventType!.IsMoment,
@@ -235,9 +243,25 @@ public class TimelineFeed(AppDbContext db)
             return new FeedDocument(name, d.NeedsReview, fields, d.Lines.OrderBy(l => l.LineNo).ToList()) { Id = d.Id };
         }
 
+        // Part 12a: a bare Stop or Unknown in the office feed gets the place's likely type (from confirmed history).
+        var heatSettings = !q.ForDriver && rows.Any(r => IsBare(r.TypeCode) && r.CentreLat is not null)
+            ? await PlaceHeat.SettingsAsync(db)
+            : ((int, int, double)?)null;
+
         var list = new List<FeedEvent>();
         foreach (var r in rows)
         {
+            string? likely = null, likelyWhy = null;
+            if (heatSettings is { } hs && IsBare(r.TypeCode) && r.CentreLat is double hLat && r.CentreLng is double hLng)
+            {
+                var heat = await PlaceHeat.LookupAsync(db, hLat, hLng, hs, ct);
+                if (PlaceHeat.Suggest(heat, hs.Item3) is HeatType top)
+                {
+                    likely = $"{top.Name} {Math.Round(100 * heat.TopShare):0}%";
+                    likelyWhy = $"Confirmed events within {heat.RadiusMetres} m: {PlaceHeat.Breakdown(heat)}";
+                }
+            }
+
             var items = new List<FeedItem>();
             decimal? odoMin = null, odoMax = null;
             foreach (var i in r.Items.OrderBy(i => i.At).ThenBy(i => i.MediaId))
@@ -277,6 +301,8 @@ public class TimelineFeed(AppDbContext db)
                 OdoMin = odoMin,
                 OdoMax = odoMax,
                 Checks = checksByEvent.GetValueOrDefault(r.Id) ?? new List<FeedCheck>(),
+                Likely = likely,
+                LikelyWhy = likelyWhy,
             });
         }
 
@@ -362,4 +388,8 @@ public class TimelineFeed(AppDbContext db)
             ? (new DateTime(ticks, DateTimeKind.Utc), id)
             : null;
     }
+
+    /// <summary>Part 12a: an event with nothing that says what it was.</summary>
+    private static bool IsBare(string code) =>
+        string.Equals(code, "Stop", StringComparison.OrdinalIgnoreCase) || string.Equals(code, "Unknown", StringComparison.OrdinalIgnoreCase);
 }
