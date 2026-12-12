@@ -30,9 +30,27 @@ public class TimelineEditor(AppDbContext db, TimelineBuilder builder, TimelineSt
     {
         if (await FindAsync(companyId, eventId, ct) is not Event e)
             return "That event was not found.";
+        var now = DateTime.UtcNow;
         Lock(e, userId, userName, "Confirmed.");
-        e.ConfirmedAt = DateTime.UtcNow;
+        e.ConfirmedAt = now;
         e.ConfirmedByUserId = userId;
+        await db.SaveChangesAsync(ct);
+
+        // Part 11a1: if the office is happy, the office is happy: every check not met is marked done by the confirm.
+        // The checks are worked out first (closing an open event turns "waiting" into "missing"), then marked.
+        await checker.CheckAsync(new[] { e.Id }, ct);
+        var open = await db.EventChecks
+            .Where(r => r.EventId == e.Id && r.Office == EventCheckOffice.None && r.Status != EventCheckStatus.Met)
+            .ToListAsync(ct);
+        foreach (var row in open)
+        {
+            row.Office = EventCheckOffice.Done;
+            row.OfficeNote = "Confirmed";
+            row.OfficeByUserId = userId;
+            row.OfficeAt = now;
+        }
+        if (open.Count > 0)
+            Log(e, $"{open.Count} open {(open.Count == 1 ? "check" : "checks")} marked done by the confirm. By {userName}.");
         await SaveAsync(ct, e.Id);
         return null;
     }

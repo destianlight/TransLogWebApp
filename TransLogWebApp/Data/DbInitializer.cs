@@ -34,6 +34,20 @@ public static class DbInitializer
         if (added > 0)
             logger.LogInformation("Part 10a: {Count} documents got their photo as cover.", added);
 
+        // Part 11a1: events the office confirmed count as all correct, so checks still open on them are marked done
+        // (Office 1 = Done; Status 1 = Met). Safe to run on every start: it only touches open checks of confirmed events.
+        var marked = await db.Database.ExecuteSqlRawAsync(
+            "UPDATE c SET c.Office = 1, c.OfficeNote = 'Confirmed', c.OfficeByUserId = e.ConfirmedByUserId, c.OfficeAt = e.ConfirmedAt " +
+            "FROM EventChecks c JOIN Events e ON e.Id = c.EventId " +
+            "WHERE e.ConfirmedAt IS NOT NULL AND c.Office = 0 AND c.Status <> 1");
+        if (marked > 0)
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "UPDATE e SET e.ChecksMissing = (SELECT COUNT(*) FROM EventChecks c WHERE c.EventId = e.Id AND c.Office = 0 AND c.Status IN (2, 3)) " +
+                "FROM Events e WHERE e.ConfirmedAt IS NOT NULL");
+            logger.LogInformation("Part 11a1: {Count} open checks on confirmed events marked done.", marked);
+        }
+
         // Part 10d: fingerprints of the photos already here, so they cannot be sent again.
         await TransLogWebApp.Capture.PhotoHash.BackfillAsync(db, sp.GetRequiredService<TransLogWebApp.Capture.MediaStorage>(), logger);
 
